@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "eval:prediction": "node --import tsx evals/prediction/run.mts",
+    "test:prediction-eval": "node --import tsx --test tests/prediction-eval.test.ts",
     "test:forecast": "node --import tsx --test tests/forecast.test.ts"
   },
   "dependencies": {
