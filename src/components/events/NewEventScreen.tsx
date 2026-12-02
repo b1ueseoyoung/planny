@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { IconLoader2, IconSparkles } from "@tabler/icons-react";
-import type { PredictResponse } from "@/lib/types";
+import type { HistorySummary, PredictResponse } from "@/lib/types";
 import { useAppData } from "@/lib/store";
 import { fetchPrediction } from "@/lib/api";
 import { MAX_TEXT_LENGTH } from "@/lib/predict/limits";
@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PredictionResult, isDateRangeValid } from "./PredictionResult";
+import { SimilarPastEvents } from "./SimilarPastEvents";
 import { BudgetImpactCard } from "./BudgetImpactCard";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,7 +32,7 @@ export function NewEventScreen() {
   // 화면이 살아 있는 채로 다른 날에서 '일정 추가'를 눌러 들어와도 그 날짜가 보이게 한다.
   const [pickedDate, setPickedDate] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("input");
-  const [result, setResult] = useState<PredictResponse | null>(null);
+  const [result, setResult] = useState<(PredictResponse & { history: HistorySummary }) | null>(null);
   const [lastDateParam, setLastDateParam] = useState(dateParam);
   if (dateParam !== lastDateParam) {
     setLastDateParam(dateParam);
@@ -65,13 +66,14 @@ export function NewEventScreen() {
     if (!trimmed) return;
     setText(trimmed);
     setStep("loading");
+    const history = buildHistorySummary(data, today);
     const response = await fetchPrediction({
       text: trimmed,
       defaultDate: date,
       today,
-      history: buildHistorySummary(data, today),
+      history,
     });
-    setResult(response);
+    setResult({ ...response, history });
     setStep("result");
   }
 
@@ -158,6 +160,7 @@ export function NewEventScreen() {
               response={result}
               onChange={(prediction) => setResult({ ...result, prediction })}
             />
+            <SimilarPastEvents prediction={result.prediction} history={result.history} />
             <BudgetImpactCard prediction={result.prediction} />
             <div className="grid grid-cols-[1fr_2fr] gap-2">
               <Button variant="secondary" size="lg" onClick={() => setStep("input")}>

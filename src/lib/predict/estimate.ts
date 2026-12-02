@@ -2,32 +2,13 @@
 // 원칙: 문장에 명시한 본인 금액 → 비슷한 지난 일정 기록 → AI(또는 규칙)의 추정. 계산은 전부 코드로.
 // TODO: 인원·기간이 다르면 기록을 비례해서 조정하기, 예상 vs 실제 지출을 비교해서 보정하기
 import type { Category, EventPrediction, HistorySummary, PredictedItem } from "../types";
-import { EVENT_TYPE_LABEL } from "../categories";
 import { formatWon } from "../format";
 import { josa } from "../korean";
 import type { UnderstoodEvent, Understander } from "./types";
 
-type PastEvent = HistorySummary["pastEvents"][number];
+import { findSimilar, type PastEvent } from "./similar";
 
 const round100 = (n: number) => Math.round(n / 100) * 100;
-
-/** "성수동"과 "성수"를 같은 곳으로 보도록 끝의 '동'을 떼고 비교 */
-const placeKey = (place: string) => place.trim().replace(/동$/, "");
-
-/** 같은 장소의 지난 일정, 없으면 같은 종류의 지난 일정 */
-function findSimilar(u: UnderstoodEvent, history: HistorySummary): { events: PastEvent[]; what: string } {
-  if (u.location) {
-    const key = placeKey(u.location);
-    const byPlace = history.pastEvents.filter((e) => {
-      if (!e.location) return false;
-      const other = placeKey(e.location);
-      return other.includes(key) || key.includes(other);
-    });
-    if (byPlace.length > 0) return { events: byPlace, what: `${u.location} 일정` };
-  }
-  const byType = history.pastEvents.filter((e) => e.eventType === u.eventType);
-  return { events: byType, what: EVENT_TYPE_LABEL[u.eventType] };
-}
 
 /** 지난 일정들에서 이 카테고리에 쓴 금액의 평균. 그 카테고리에 쓴 적이 없으면 null */
 function categoryAverage(events: PastEvent[], category: Category): number | null {

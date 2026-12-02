@@ -183,7 +183,6 @@ export function PredictionResult({
           </ul>
         </div>
       )}
-      {/* TODO: 비슷한 지난 일정 카드로 보여주기 (실제로 얼마 썼는지) */}
     </Card>
   );
 }
