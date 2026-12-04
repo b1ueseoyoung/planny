@@ -9,6 +9,7 @@
     "lint": "eslint",
     "eval:prediction": "node --import tsx evals/prediction/run.mts",
     "test:prediction-eval": "node --import tsx --test tests/prediction-eval.test.ts",
+    "test:similar-events": "node --import tsx --test tests/similar-past-events.test.ts",
     "test:forecast": "node --import tsx --test tests/forecast.test.ts",
     "test:explicit-costs": "node --import tsx --test tests/explicit-costs.test.ts"
   },

@@ -12,7 +12,7 @@ export function buildHistorySummary(data: AppData, today: ISODate): HistorySumma
   }
 
   const pastEvents = data.events
-    .filter((event) => event.startDate <= today)
+    .filter((event) => event.endDate <= today)
     .map((event) => {
       // 연결된 거래를 카테고리별로 합쳐서 실제 지출 항목으로
       const byCategory: Partial<Record<Category, number>> = {};

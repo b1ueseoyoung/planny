@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { computeMonthForecast, dailySpend } from '../src/lib/forecast';
+import { compareBudgetScenario, computeMonthForecast, dailySpend } from '../src/lib/forecast';
 import { weekSummary } from '../src/lib/home-summary';
 import type { AppData, CalendarEvent, Transaction } from '../src/lib/types';
 
@@ -73,4 +73,33 @@ test('그래프 실선은 오늘 실지출까지만 그린다', async () => {
   assert.equal(after.match(/<path d="([^"]+)"/)?.[1],before.match(/<path d="([^"]+)"/)?.[1]);
   assert.match(after,/누적 지출 12만원 예상/);
   assert.match(after,/stroke-dasharray="5 5"/);
+});
+
+
+test('저장 전 다음 달 여행을 포함하고 배달비 15% 조정 효과를 계산한다', () => {
+  const now = '2026-07-31';
+  const trip = event('부산 2박 3일 여행', '2026-08-05').prediction!;
+  trip.items = [{ category: 'lodging', label: '숙박', amount: 48000 }];
+  const d: AppData = {
+    userName: '나', budget: 70000, events: [],
+    transactions: [{ id: 'delivery', date: now, category: 'delivery', merchant: '배달', amount: 1000 }],
+  };
+  const before = computeMonthForecast(d, '2026-08', now);
+  const baseline = computeMonthForecast(d, '2026-08', now, { extraEvent: trip });
+  const adjusted = computeMonthForecast(d, '2026-08', now, { extraEvent: trip, adjustments: { delivery: 0.15 } });
+  assert.equal(before.projectedBalance, 39000);
+  assert.equal(baseline.projectedBalance, -9000);
+  assert.equal(adjusted.projectedBalance, -4350);
+  assert.equal(adjusted.eventsProjected, 48000);
+  assert.equal(adjusted.spent, 0);
+  assert.deepEqual(compareBudgetScenario(baseline, adjusted), { savings: 4650, overspendReduction: 4650 });
+  assert.equal(d.events.length, 0);
+});
+
+test('예산 안으로 돌아오면 절약액과 줄어든 초과액을 구분한다', () => {
+  const base = computeMonthForecast(data([]), '2026-11', today);
+  assert.deepEqual(compareBudgetScenario(
+    { ...base, projectedBalance: -1000 },
+    { ...base, projectedBalance: 3000 },
+  ), { savings: 4000, overspendReduction: 1000 });
 });
