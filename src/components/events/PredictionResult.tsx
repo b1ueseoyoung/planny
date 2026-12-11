@@ -1,22 +1,12 @@
 import { IconAlertTriangle, IconMapPin, IconSparkles, IconUsers } from "@tabler/icons-react";
 import type { EventPrediction, ISODate, PredictResponse } from "@/lib/types";
-import { addDays, diffDays, formatRangeKo, parseISODate, toISODate } from "@/lib/date";
+import { addDays, diffDays, formatRangeKo, isSupportedDate, MAX_DATE, MIN_DATE } from "@/lib/date";
 import { formatWon } from "@/lib/format";
 import { predictionTotal } from "@/lib/forecast";
 import { tangibleLabel } from "@/lib/home-summary";
 import { CATEGORY_LABEL, EVENT_TYPE_LABEL } from "@/lib/categories";
 import { Card } from "@/components/ui/Card";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
-
-// 날짜 계산과 월 이동이 지원하는 네 자리 연도 범위. 입력 중인 연도는 저장하지 않는다.
-const MIN_DATE = "1000-01-01";
-const MAX_DATE = "9998-12-31";
-
-function isSupportedDate(date: ISODate): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < MIN_DATE || date > MAX_DATE) return false;
-  const { y, m, d } = parseISODate(date);
-  return toISODate(y, m, d) === date;
-}
 
 /** 실제로 있는 지원 범위의 날짜이고, 종료일이 시작일과 같거나 뒤인지 */
 export function isDateRangeValid(prediction: EventPrediction): boolean {
@@ -175,7 +165,7 @@ export function PredictionResult({
             {p.savingTips.map((tip, i) => (
               <li key={i} className="flex justify-between gap-2">
                 <span className="text-ink-2">
-                  {tip.label} <span className="text-xs font-semibold text-flame">{tangibleLabel(tip.amount)} 값</span>
+                  {tip.label} <span className="text-xs font-semibold text-flame-text">{tangibleLabel(tip.amount)} 값</span>
                 </span>
                 <span className="shrink-0 font-medium tabular-nums">-{formatWon(tip.amount)}</span>
               </li>

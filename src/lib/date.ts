@@ -14,6 +14,18 @@ export function parseISODate(date: ISODate) {
   return { y, m, d };
 }
 
+/** 날짜 계산과 월 이동이 지원하는 네 자리 연도 범위 */
+export const MIN_DATE: ISODate = "1000-01-01";
+export const MAX_DATE: ISODate = "9998-12-31";
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 실제로 존재하는 지원 범위(1000~9998년)의 YYYY-MM-DD 날짜인지 */
+export function isSupportedDate(date: string | null | undefined): date is ISODate {
+  if (!date || !ISO_DATE_PATTERN.test(date) || date < MIN_DATE || date > MAX_DATE) return false;
+  const { y, m, d } = parseISODate(date);
+  return toISODate(y, m, d) === date;
+}
+
 /** 사용자 기기 시간 기준 오늘 */
 export function todayISO(now: Date = new Date()): ISODate {
   return toISODate(now.getFullYear(), now.getMonth() + 1, now.getDate());

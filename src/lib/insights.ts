@@ -2,7 +2,8 @@
 // TODO: 기간 고르기(최근 30일·3개월), AI가 이 숫자들을 보고 자연스러운 한두 문장으로 요약하기
 import type { AppData, Category, EventType, ISODate, Transaction } from "./types";
 import { CATEGORY_LABEL } from "./categories";
-import { addDays, dayOfWeek } from "./date";
+import { addDays, addMonths, dayOfWeek, daysInMonth, monthKey, parseISODate } from "./date";
+import { predictionTotal } from "./forecast";
 import { formatCompact } from "./format";
 import { josa } from "./korean";
 
@@ -45,6 +46,23 @@ export interface InsightReport {
   eventTypes: EventTypeStat[];
   /** 화면 맨 위에 보여줄 한 줄 요약 */
   highlights: string[];
+}
+
+export interface MonthComparison {
+  currentMonth: string;
+  previousMonth: string;
+  currentTotal: number;
+  /** 지난달 같은 일자(1일~오늘 일자)까지 쓴 돈 */
+  previousSameDayTotal: number;
+  /** 지난달 전체 쓴 돈 */
+  previousFullTotal: number;
+  daysElapsed: number;
+  byCategory: {
+    category: Category;
+    current: number;
+    previous: number;
+    diff: number;
+  }[];
 }
 
 const sum = (list: Transaction[]) => list.reduce((s, t) => s + t.amount, 0);
@@ -127,6 +145,42 @@ export function buildInsights(data: AppData, today: ISODate, days = 30): Insight
   };
 }
 
+/** 이번 달과 지난달을 나란히 비교한다 (같은 일자 기준 페이스 + 지난달 전체) */
+export function buildMonthComparison(data: AppData, today: ISODate): MonthComparison {
+  const currentMonth = monthKey(today);
+  const previousMonth = addMonths(currentMonth, -1);
+  const { d: todayDay } = parseISODate(today);
+  const prevCutoffDay = Math.min(todayDay, daysInMonth(previousMonth));
+  const prevCutoff = `${previousMonth}-${String(prevCutoffDay).padStart(2, "0")}`;
+
+  const curTxs = data.transactions.filter((t) => monthKey(t.date) === currentMonth && t.date <= today);
+  const prevFullTxs = data.transactions.filter((t) => monthKey(t.date) === previousMonth);
+  const prevSameDayTxs = prevFullTxs.filter((t) => t.date <= prevCutoff);
+
+  const curMap = sumByCategory(curTxs);
+  const prevMap = sumByCategory(prevSameDayTxs);
+  const cats = new Set([...Object.keys(curMap), ...Object.keys(prevMap)] as Category[]);
+
+  const byCategory = [...cats]
+    .map((category) => {
+      const current = curMap[category] ?? 0;
+      const previous = prevMap[category] ?? 0;
+      return { category, current, previous, diff: current - previous };
+    })
+    .filter((c) => c.current > 0 || c.previous > 0)
+    .sort((a, b) => Math.max(b.current, b.previous) - Math.max(a.current, a.previous));
+
+  return {
+    currentMonth,
+    previousMonth,
+    currentTotal: sum(curTxs),
+    previousSameDayTotal: sum(prevSameDayTxs),
+    previousFullTotal: sum(prevFullTxs),
+    daysElapsed: todayDay,
+    byCategory,
+  };
+}
+
 /** 숫자에서 눈에 띄는 점 몇 가지를 문장으로 (규칙 기반) */
 function buildHighlights(
   byCategory: CategoryStat[],
@@ -159,4 +213,70 @@ function buildHighlights(
   }
 
   return lines;
+}
+
+export interface PredictionAccuracyEntry {
+  eventId: string;
+  title: string;
+  startDate: ISODate;
+  predicted: number;
+  actual: number;
+  /** actual - predicted (양수면 예상보다 더 씀, 음수면 덜 씀) */
+  diff: number;
+  /** 0~100 (100에 가까울수록 정확) */
+  accuracyPercent: number;
+}
+
+export interface PredictionAccuracyReport {
+  count: number;
+  /** 평균 예측 정확도 (0~100, 비교 대상이 없으면 null) */
+  averageAccuracy: number | null;
+  totalPredicted: number;
+  totalActual: number;
+  entries: PredictionAccuracyEntry[];
+}
+
+/** 예측과 실제 지출이 모두 있는 일정들을 모아 예측 정확도를 계산한다 */
+export function buildPredictionAccuracy(data: AppData, today: ISODate): PredictionAccuracyReport {
+  const actualByEvent = new Map<string, number>();
+  for (const t of data.transactions) {
+    if (t.eventId && t.date <= today) {
+      actualByEvent.set(t.eventId, (actualByEvent.get(t.eventId) ?? 0) + t.amount);
+    }
+  }
+
+  const entries: PredictionAccuracyEntry[] = [];
+  for (const e of data.events) {
+    if (!e.prediction) continue;
+    const actual = actualByEvent.get(e.id) ?? 0;
+    const predicted = predictionTotal(e.prediction);
+    if (actual <= 0 || predicted <= 0) continue;
+    const diff = actual - predicted;
+    const accuracyPercent = Math.max(0, Math.round((1 - Math.abs(diff) / Math.max(actual, predicted)) * 100));
+    entries.push({
+      eventId: e.id,
+      title: e.title,
+      startDate: e.startDate,
+      predicted,
+      actual,
+      diff,
+      accuracyPercent,
+    });
+  }
+
+  entries.sort((a, b) => b.startDate.localeCompare(a.startDate));
+  const totalPredicted = entries.reduce((sum, e) => sum + e.predicted, 0);
+  const totalActual = entries.reduce((sum, e) => sum + e.actual, 0);
+  const averageAccuracy =
+    entries.length > 0
+      ? Math.round(entries.reduce((sum, e) => sum + e.accuracyPercent, 0) / entries.length)
+      : null;
+
+  return {
+    count: entries.length,
+    averageAccuracy,
+    totalPredicted,
+    totalActual,
+    entries,
+  };
 }

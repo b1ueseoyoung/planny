@@ -1,21 +1,59 @@
 "use client";
 
-// TODO: 데이터 내보내기/가져오기 (JSON 파일)
-// TODO: 여러 기기에서 쓰려면 서버 DB로 옮기기
-
-import { IconRotate } from "@tabler/icons-react";
+import { useRef, useState } from "react";
+import { IconCheck, IconDownload, IconRotate, IconUpload } from "@tabler/icons-react";
 import { useAppData } from "@/lib/store";
+import { parseBackupJson, serializeBackup } from "@/lib/backup-json";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 
-/** 저장된 데이터 요약 + 샘플 데이터로 초기화 */
+/** 저장된 데이터 요약 + JSON 백업/복원 + 샘플 데이터로 초기화 */
 export function DataSection({ onReset }: { onReset: () => void }) {
-  const { data, resetToMock } = useAppData();
+  const { data, fixedExpenses, replaceAppData, replaceFixedExpenses, resetToMock } = useAppData();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+
+  function handleExport() {
+    const json = serializeBackup(data, fixedExpenses);
+    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `planny-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatus({ kind: "ok", text: "백업 파일을 내려받았어요." });
+  }
+
+  async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const raw = await file.text();
+    e.target.value = "";
+
+    const parsed = parseBackupJson(raw);
+    if (!parsed.ok) {
+      setStatus({ kind: "error", text: parsed.error });
+      return;
+    }
+    if (
+      !window.confirm(
+        `백업 파일(소비 ${parsed.data.transactions.length}건, 일정 ${parsed.data.events.length}개)로 지금 데이터를 바꿀까요?`,
+      )
+    ) {
+      return;
+    }
+    replaceAppData(parsed.data);
+    replaceFixedExpenses(parsed.fixedExpenses);
+    onReset();
+    setStatus({ kind: "ok", text: "백업 파일에서 데이터를 복원했어요." });
+  }
 
   function handleReset() {
     if (!window.confirm("저장된 데이터를 모두 지우고 샘플 데이터로 다시 시작할까요?\n되돌릴 수 없어요.")) return;
     resetToMock();
     onReset();
+    setStatus({ kind: "ok", text: "샘플 데이터로 초기화했어요." });
   }
 
   return (
@@ -31,9 +69,40 @@ export function DataSection({ onReset }: { onReset: () => void }) {
           <dd className="mt-1 text-lg font-bold text-ink">{data.events.length.toLocaleString("ko-KR")}개</dd>
         </div>
       </dl>
-      <p className="mt-3 text-xs text-muted">데이터는 지금 쓰는 브라우저에만 저장돼요.</p>
-      <Button variant="secondary" full className="mt-4" onClick={handleReset}>
-        <IconRotate size={16} aria-hidden />
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json,.json"
+        onChange={handleImport}
+        className="sr-only"
+      />
+
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <Button variant="secondary" onClick={handleExport}>
+          <IconDownload size={16} aria-hidden />
+          JSON 내보내기
+        </Button>
+        <Button variant="secondary" onClick={() => fileRef.current?.click()}>
+          <IconUpload size={16} aria-hidden />
+          JSON 가져오기
+        </Button>
+      </div>
+
+      {status && (
+        <p
+          role="status"
+          className={`mt-3 flex items-center gap-1 text-xs font-semibold ${
+            status.kind === "ok" ? "text-good" : "text-critical"
+          }`}
+        >
+          {status.kind === "ok" && <IconCheck size={14} aria-hidden />}
+          {status.text}
+        </p>
+      )}
+
+      <Button variant="ghost" full className="mt-2 !text-xs text-muted" onClick={handleReset}>
+        <IconRotate size={15} aria-hidden />
         샘플 데이터로 초기화
       </Button>
     </Card>

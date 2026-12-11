@@ -8,14 +8,12 @@ import { useAppData } from "@/lib/store";
 import { fetchPrediction } from "@/lib/api";
 import { MAX_TEXT_LENGTH } from "@/lib/predict/limits";
 import { buildHistorySummary } from "@/lib/history";
-import { formatDateKo } from "@/lib/date";
+import { formatDateKo, isSupportedDate, MAX_DATE, MIN_DATE } from "@/lib/date";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PredictionResult, isDateRangeValid } from "./PredictionResult";
 import { BudgetImpactCard } from "./BudgetImpactCard";
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const EXAMPLES = ["이번 주 토요일 성수동 친구 모임", "다음 달 5일부터 부산 2박 3일 여행", "금요일 저녁 회사 회식"];
 
@@ -42,7 +40,7 @@ export function NewEventScreen() {
       setResult(null);
     }
   }
-  const date = pickedDate ?? (dateParam && ISO_DATE.test(dateParam) ? dateParam : today);
+  const date = pickedDate && isSupportedDate(pickedDate) ? pickedDate : isSupportedDate(dateParam) ? dateParam : today;
   /** 저장하고 떠나는 중인지. 두 번 눌러도 한 번만 저장하고, 화면이 숨겨질 때 비우는 데 쓴다 */
   const savedRef = useRef(false);
 
@@ -129,6 +127,8 @@ export function NewEventScreen() {
                 <input
                   type="date"
                   value={date}
+                  min={MIN_DATE}
+                  max={MAX_DATE}
                   onChange={(e) => e.target.value && setPickedDate(e.target.value)}
                   className="mt-1.5 block h-12 w-full rounded-2xl bg-surface-2 px-3 text-base outline-none focus:ring-2 focus:ring-primary"
                 />

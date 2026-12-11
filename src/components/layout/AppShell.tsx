@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { AppDataProvider } from "@/lib/store";
 import { BottomNav } from "./BottomNav";
 import { ThemeSync } from "./ThemeSync";
@@ -9,11 +9,15 @@ import { ThemeSync } from "./ThemeSync";
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col bg-page sm:border-x sm:border-line">
-      <ThemeSync />
+      <Suspense fallback={null}>
+        <ThemeSync />
+      </Suspense>
       <AppDataProvider>
         <main className="flex-1 pb-28">{children}</main>
       </AppDataProvider>
-      <BottomNav />
+      <Suspense fallback={null}>
+        <BottomNav />
+      </Suspense>
     </div>
   );
 }

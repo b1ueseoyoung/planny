@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { IconChevronLeft, IconChevronRight, IconPlus } from "@tabler/icons-react";
+import { IconChevronLeft, IconChevronRight, IconPlus, IconTargetArrow } from "@tabler/icons-react";
 import { useAppData } from "@/lib/store";
-import { addMonths, formatMonthKo, monthKey, monthStart } from "@/lib/date";
+import { addMonths, formatMonthKo, isSupportedDate, monthKey, monthStart } from "@/lib/date";
 import { computeMonthForecast } from "@/lib/forecast";
 import { weekLabelKo, weekRange, weekSummary } from "@/lib/home-summary";
 import { LinkButton } from "@/components/ui/Button";
@@ -16,24 +17,46 @@ import { AiInsightCard } from "./AiInsightCard";
 import { UpcomingEvents } from "./UpcomingEvents";
 import { CategoryCards } from "./CategoryCards";
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 export function HomeScreen() {
-  const { data, today } = useAppData();
+  const { data, today, fixedExpenses, savedGoals, monthlyBudgets, excludedCategories } = useAppData();
   // 일정 추가 후 /?date=YYYY-MM-DD 로 돌아오면 그 날짜를 보여준다 (이번 주가 아니면 달력을 펼친 채로)
   const dateParam = useSearchParams().get("date");
-  const initialDate = dateParam && ISO_DATE.test(dateParam) ? dateParam : today;
+  const initialDate = isSupportedDate(dateParam) ? dateParam : today;
   const thisWeek = weekRange(today);
+  const initialExpanded = initialDate < thisWeek.start || initialDate > thisWeek.end;
 
-  const [expanded, setExpanded] = useState(initialDate < thisWeek.start || initialDate > thisWeek.end);
-  const [month, setMonth] = useState(() => monthKey(initialDate));
+  const [expanded, setExpanded] = useState(initialExpanded);
+  const [month, setMonth] = useState(() => monthKey(initialExpanded ? initialDate : today));
   const [selected, setSelected] = useState(initialDate);
+  const [lastDateParam, setLastDateParam] = useState(dateParam);
 
-  const forecast = useMemo(() => computeMonthForecast(data, month, today), [data, month, today]);
-  const week = useMemo(() => weekSummary(data, today), [data, today]);
+  // Next 16(cacheComponents)은 떠난 화면을 <Activity>로 유지하므로, ?date=가 바뀌면 상태를 다시 맞춘다.
+  if (dateParam !== lastDateParam) {
+    setLastDateParam(dateParam);
+    if (isSupportedDate(dateParam)) {
+      const nextExpanded = dateParam < thisWeek.start || dateParam > thisWeek.end;
+      setExpanded(nextExpanded);
+      setMonth(monthKey(nextExpanded ? dateParam : today));
+      setSelected(dateParam);
+    }
+  }
+
+  const activeGoal = savedGoals[month];
+  const hasActiveGoal = Boolean(activeGoal && Object.values(activeGoal).some((r) => (r ?? 0) > 0));
+  const currentMonthGoal = savedGoals[monthKey(today)];
+
+  const forecast = useMemo(
+    () => computeMonthForecast(data, month, today, { fixedExpenses, adjustments: activeGoal, monthlyBudgets }),
+    [data, month, today, fixedExpenses, activeGoal, monthlyBudgets],
+  );
+  const week = useMemo(
+    () => weekSummary(data, today, fixedExpenses, currentMonthGoal),
+    [data, today, fixedExpenses, currentMonthGoal],
+  );
 
   function moveMonth(diff: number) {
     const next = addMonths(month, diff);
+    if (!isSupportedDate(monthStart(next))) return;
     setMonth(next);
     setSelected(next === monthKey(today) ? today : monthStart(next));
   }
@@ -81,19 +104,48 @@ export function HomeScreen() {
         )}
       </header>
 
+      {hasActiveGoal && (
+        <Link
+          href={`/simulate?month=${month}`}
+          className="flex items-center justify-between gap-2 rounded-2xl bg-surface px-3.5 py-2.5 text-xs ring-1 ring-primary/30 transition hover:bg-surface-2"
+        >
+          <span className="flex items-center gap-1.5 font-medium text-ink">
+            <IconTargetArrow size={15} className="text-primary" aria-hidden />
+            {Number(month.slice(5))}월 절약 목표가 예측에 반영되고 있어요
+          </span>
+          <span className="shrink-0 font-semibold text-primary">수정</span>
+        </Link>
+      )}
+
       <WeekHeroCard
         data={data}
         today={today}
         week={week}
         forecast={forecast}
+        fixedExpenses={fixedExpenses}
+        adjustments={activeGoal}
+        monthlyBudgets={monthlyBudgets}
         selected={selected}
         expanded={expanded}
         onSelect={setSelected}
         onToggle={toggle}
       />
       <DayDetail date={selected} />
-      <ForecastTiles data={data} today={today} forecast={forecast} />
-      <AiInsightCard data={data} today={today} week={week} forecast={forecast} />
+      <ForecastTiles
+        data={data}
+        today={today}
+        forecast={forecast}
+        fixedExpenses={fixedExpenses}
+        adjustments={activeGoal}
+        monthlyBudgets={monthlyBudgets}
+      />
+      <AiInsightCard
+        data={data}
+        today={today}
+        week={week}
+        forecast={forecast}
+        excludedCategories={excludedCategories}
+      />
       <UpcomingEvents />
       <CategoryCards data={data} today={today} forecast={forecast} />
 
@@ -102,7 +154,7 @@ export function HomeScreen() {
         <LinkButton
           href={`/events/new?date=${selected}`}
           size="lg"
-          className="pointer-events-auto rounded-full shadow-lg shadow-black/40"
+          className="pointer-events-auto rounded-full shadow-lg shadow-shadow"
         >
           <IconPlus size={20} aria-hidden />
           일정 추가

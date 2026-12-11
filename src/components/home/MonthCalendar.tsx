@@ -1,22 +1,34 @@
 import { IconCheck } from "@tabler/icons-react";
-import type { AppData, ISODate, MonthKey } from "@/lib/types";
+import type { Adjustments, AppData, FixedExpense, ISODate, MonthKey, MonthlyBudgets } from "@/lib/types";
 import { dayOfWeek, daysInMonth, formatDateKo, monthEnd, monthStart, WEEKDAYS_KO } from "@/lib/date";
 import { formatCompact } from "@/lib/format";
-import { dailySpend, type DaySpend } from "@/lib/forecast";
+import { budgetForMonth, dailySpend, type DaySpend } from "@/lib/forecast";
 import { DayDot, daySpendLabel } from "./DayDot";
 
 interface Props {
   data: AppData;
   month: MonthKey;
   today: ISODate;
+  fixedExpenses?: FixedExpense[];
+  adjustments?: Adjustments;
+  monthlyBudgets?: MonthlyBudgets;
   selected: ISODate;
   onSelect: (date: ISODate) => void;
 }
 
 /** 점 히트맵 월간 달력: 날짜마다 점 하나, 고른 날엔 금액 툴팁 */
-export function MonthCalendar({ data, month, today, selected, onSelect }: Props) {
-  const days = dailySpend(data, monthStart(month), monthEnd(month), today);
-  const dailyBudget = data.budget / daysInMonth(month);
+export function MonthCalendar({
+  data,
+  month,
+  today,
+  fixedExpenses = [],
+  adjustments,
+  monthlyBudgets,
+  selected,
+  onSelect,
+}: Props) {
+  const days = dailySpend(data, monthStart(month), monthEnd(month), today, fixedExpenses, adjustments);
+  const dailyBudget = budgetForMonth(data, month, monthlyBudgets) / daysInMonth(month);
   const offset = dayOfWeek(monthStart(month));
 
   return (
@@ -80,7 +92,7 @@ function DayCell({
       >
         <span
           className={`grid size-7 place-items-center rounded-full text-[13px] tabular-nums ${
-            isToday ? "bg-primary font-bold text-white" : isPast ? "text-ink-2" : "text-ink"
+            isToday ? "bg-primary-fill font-bold text-on-primary" : isPast ? "text-ink-2" : "text-ink"
           }`}
         >
           {Number(day.date.slice(8))}
@@ -100,12 +112,17 @@ function DayTooltip({ day, index }: { day: DaySpend; index: number }) {
   const vertical = index < 7 ? "top-full mt-1" : "bottom-full mb-1";
   const horizontal = col <= 1 ? "left-0" : col >= 5 ? "right-0" : "left-1/2 -translate-x-1/2";
   const [first, ...rest] = day.events;
-  const money = day.amount > 0 ? `${day.kind === "actual" ? "쓴 돈" : "예상"} ${formatCompact(day.amount)}원` : "지출 없음";
+  const money =
+    day.amount > 0
+      ? `${day.kind === "actual" ? "쓴 돈" : "예상"} ${formatCompact(day.amount)}원`
+      : day.hasRecord
+        ? "지출 없음"
+        : "기록 없음";
 
   return (
     <div
       aria-hidden
-      className={`pointer-events-none absolute z-10 w-max max-w-44 rounded-xl bg-ink px-3 py-2 text-xs text-page shadow-lg shadow-black/40 ${vertical} ${horizontal}`}
+      className={`pointer-events-none absolute z-10 w-max max-w-44 rounded-xl bg-ink px-3 py-2 text-xs text-page shadow-lg shadow-shadow ${vertical} ${horizontal}`}
     >
       <p className="font-bold">
         {formatDateKo(day.date)} {money}
