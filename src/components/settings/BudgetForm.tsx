@@ -39,7 +39,11 @@ export function BudgetForm() {
         <span className="text-sm font-medium text-ink-2">원</span>
       </div>
       <p className="mt-2 text-sm text-ink-2" aria-live="polite">
-        {draft ? formatWon(Number(draft)) : "금액을 입력해 주세요"}
+        {!draft
+          ? "금액을 입력해 주세요"
+          : Number(draft) === 0
+            ? "0원이에요 — 한 달 생활비 예산을 입력하면 남은 여유를 계산해 드려요"
+            : formatWon(Number(draft))}
       </p>
 
       <div className="mt-3 grid grid-cols-3 gap-2">
@@ -52,7 +56,7 @@ export function BudgetForm() {
               aria-pressed={active}
               onClick={() => update(String(amount))}
               className={`h-10 rounded-xl text-sm font-semibold ring-1 transition ${
-                active ? "bg-primary text-white ring-primary" : "bg-surface-2 text-ink ring-line hover:brightness-95"
+                active ? "bg-primary-fill text-on-primary ring-primary-fill" : "bg-surface-2 text-ink ring-line hover:brightness-95"
               }`}
             >
               {amount / 10_000}만
