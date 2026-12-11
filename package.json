@@ -10,7 +10,9 @@
     "eval:prediction": "node --import tsx evals/prediction/run.mts",
     "test:prediction-eval": "node --import tsx --test tests/prediction-eval.test.ts",
     "test:forecast": "node --import tsx --test tests/forecast.test.ts",
-    "test:explicit-costs": "node --import tsx --test tests/explicit-costs.test.ts"
+    "test:explicit-costs": "node --import tsx --test tests/explicit-costs.test.ts",
+    "test:features": "node --import tsx --test tests/planny-features.test.ts",
+    "test": "npm run test:forecast && npm run test:explicit-costs && npm run test:prediction-eval && npm run test:features"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.13.0",

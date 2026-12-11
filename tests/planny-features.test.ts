@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { isSupportedDate } from "../src/lib/date";
+import { computeMonthForecast, dailySpend, fixedExpenseDateInMonth } from "../src/lib/forecast";
+import { budgetStreak, nextRecurringDateAfter, upcomingPayments, weekLabelKo } from "../src/lib/home-summary";
+import { parseCardCsv, SAMPLE_CSV } from "../src/lib/csv-import";
+import { parseBackupJson, serializeBackup } from "../src/lib/backup-json";
+import { buildMonthComparison } from "../src/lib/insights";
+import type { AppData, FixedExpense, Transaction } from "../src/lib/types";
+
+function makeData(transactions: Transaction[] = [], budget = 1_000_000): AppData {
+  return { userName: "나", budget, transactions, events: [] };
+}
+
+test("9999년 12월 dailySpend가 무한 루프에 빠지지 않고, isSupportedDate가 범위를 검증한다", () => {
+  const days = dailySpend(makeData(), "9999-12-01", "9999-12-31", "2026-11-28");
+  assert.equal(days.length, 31);
+  assert.equal(isSupportedDate("2026-11-28"), true);
+  assert.equal(isSupportedDate("9999-12-25"), false);
+  assert.equal(isSupportedDate("2026-02-30"), false);
+});
+
+test("월말(31일) 정기결제가 다음 달 말일로 맞춰지고 원래 결제일을 잃지 않는다", () => {
+  assert.equal(nextRecurringDateAfter("2026-10-31", "2026-11-01"), "2026-11-30");
+  assert.equal(nextRecurringDateAfter("2026-10-31", "2026-11-30"), "2026-12-31");
+  assert.equal(nextRecurringDateAfter("2026-10-31", "2027-01-31"), "2027-02-28");
+  assert.equal(nextRecurringDateAfter("2026-10-31", "2027-02-28"), "2027-03-31");
+});
+
+test("두 달에 걸친 주의 제목(weekLabelKo)이 일요일부터 토요일까지 일관되게 유지된다", () => {
+  // 2026-11-29(일) ~ 2026-12-05(토)
+  const labels = [
+    "2026-11-29",
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03",
+    "2026-12-04",
+    "2026-12-05",
+  ].map((d) => weekLabelKo(d));
+  assert.equal(new Set(labels).size, 1);
+  assert.equal(labels[0], "12월 첫째 주");
+});
+
+test("기록이 시작되기 전 지난 날짜는 무지출 체크(hasRecord)나 연속 기록에 포함되지 않는다", () => {
+  const d = makeData([
+    { id: "t1", date: "2026-11-25", amount: 10_000, category: "meal", merchant: "점심" },
+  ]);
+  const days = dailySpend(d, "2026-11-23", "2026-11-27", "2026-11-28");
+  assert.equal(days[0].hasRecord, false); // 11-23
+  assert.equal(days[1].hasRecord, false); // 11-24
+  assert.equal(days[2].hasRecord, true); // 11-25
+  assert.equal(days[3].hasRecord, true); // 11-26
+
+  const streak = budgetStreak(d, "2026-11-28");
+  assert.equal(streak.passed, 3); // 25, 26, 27
+  assert.equal(streak.streak, 3);
+});
+
+test("예산이 0원이어도 WeekHeroCard가 Infinity%나 NaN%를 출력하지 않는다", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { WeekHeroCard } = await import("../src/components/home/WeekHeroCard");
+  const d = makeData([], 0);
+  const today = "2026-11-28";
+  const html = renderToStaticMarkup(
+    createElement(WeekHeroCard, {
+      data: d,
+      today,
+      week: { days: [], total: 0, usual: 0 },
+      forecast: computeMonthForecast(d, "2026-11", today),
+      selected: today,
+      expanded: true,
+      onSelect: () => undefined,
+      onToggle: () => undefined,
+    }),
+  );
+  assert.doesNotMatch(html, /Infinity|NaN/);
+  assert.match(html, /예산이 0원/);
+});
+
+test("고정 지출이 결제일 기준으로 정확히 반영되고 평균 생활비와 이중 계산되지 않는다", () => {
+  assert.equal(fixedExpenseDateInMonth(31, "2026-02"), "2026-02-28");
+  const fixed: FixedExpense[] = [
+    { id: "f1", title: "넷플릭스", amount: 17_000, category: "subscription", billingDay: 30, active: true },
+  ];
+  const d = makeData([
+    { id: "t1", date: "2026-10-30", amount: 17_000, category: "subscription", merchant: "넷플릭스" },
+  ]);
+  const forecast = computeMonthForecast(d, "2026-11", "2026-11-28", { fixedExpenses: fixed });
+  assert.equal(forecast.routineProjected, 17_000);
+
+  const upcoming = upcomingPayments(d, "2026-11-28", 30, fixed);
+  assert.equal(upcoming.length, 1);
+  assert.equal(upcoming[0].date, "2026-11-30");
+  assert.equal(upcoming[0].amount, 17_000);
+});
+
+test("카드 내역 CSV 파서가 한국어 헤더·금액·중복·취소 행을 올바르게 처리한다", () => {
+  const csv = [
+    "카드 이용 내역서",
+    "이용일자,가맹점명,이용금액,상태",
+    '2026.11.20,"스타벅스 성수점","5,500원",승인',
+    "2026.11.21,배달의민족,24000,승인",
+    "2026.11.21,배달의민족,24000,취소",
+  ].join("\n");
+
+  const existing: Transaction[] = [
+    { id: "e1", date: "2026-11-20", amount: 5_500, category: "cafe", merchant: "스타벅스 성수점" },
+  ];
+
+  const res = parseCardCsv(csv, existing);
+  assert.equal(res.rows.length, 1);
+  assert.equal(res.rows[0].category, "delivery");
+  assert.equal(res.rows[0].amount, 24_000);
+  assert.equal(res.skippedDuplicates, 1);
+  assert.equal(res.skippedInvalid, 1);
+
+  const sample = parseCardCsv(SAMPLE_CSV);
+  assert.equal(sample.rows.length, 4);
+});
+
+test("JSON 백업 직렬화·역직렬화가 고정 지출을 포함해 왕복하고 잘못된 입력을 거른다", () => {
+  const d = makeData([{ id: "t1", date: "2026-11-20", amount: 12_000, category: "meal", merchant: "김밥천국" }]);
+  const fixed: FixedExpense[] = [
+    { id: "f1", title: "통신비", amount: 55_000, category: "subscription", billingDay: 15, active: true },
+  ];
+  const raw = serializeBackup(d, fixed);
+  const parsed = parseBackupJson(raw);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.data.transactions.length, 1);
+    assert.equal(parsed.fixedExpenses.length, 1);
+  }
+  assert.equal(parseBackupJson("not-json").ok, false);
+  assert.equal(parseBackupJson('{"budget":-1}').ok, false);
+});
+
+test("전월 비교(buildMonthComparison)가 같은 일자 기준 소비 페이스를 정확히 계산한다", () => {
+  const d = makeData([
+    { id: "p1", date: "2026-10-05", amount: 30_000, category: "meal", merchant: "식당" },
+    { id: "p2", date: "2026-10-25", amount: 50_000, category: "shopping", merchant: "옷가게" },
+    { id: "c1", date: "2026-11-05", amount: 45_000, category: "meal", merchant: "식당" },
+  ]);
+  const cmp = buildMonthComparison(d, "2026-11-10");
+  assert.equal(cmp.currentTotal, 45_000);
+  assert.equal(cmp.previousSameDayTotal, 30_000);
+  assert.equal(cmp.previousFullTotal, 80_000);
+  assert.equal(cmp.byCategory[0].category, "meal");
+  assert.equal(cmp.byCategory[0].diff, 15_000);
+});
