@@ -5,7 +5,8 @@ import { computeMonthForecast, dailySpend, fixedExpenseDateInMonth } from "../sr
 import { budgetStreak, nextRecurringDateAfter, upcomingPayments, weekLabelKo } from "../src/lib/home-summary";
 import { parseCardCsv, SAMPLE_CSV } from "../src/lib/csv-import";
 import { parseBackupJson, serializeBackup } from "../src/lib/backup-json";
-import { buildMonthComparison } from "../src/lib/insights";
+import { buildMonthComparison, buildPredictionAccuracy } from "../src/lib/insights";
+import { buildSuggestions } from "../src/lib/suggestions";
 import type { AppData, FixedExpense, Transaction } from "../src/lib/types";
 
 function makeData(transactions: Transaction[] = [], budget = 1_000_000): AppData {
@@ -148,4 +149,65 @@ test("전월 비교(buildMonthComparison)가 같은 일자 기준 소비 페이�
   assert.equal(cmp.previousFullTotal, 80_000);
   assert.equal(cmp.byCategory[0].category, "meal");
   assert.equal(cmp.byCategory[0].diff, 15_000);
+});
+
+test("달별 맞춤 예산이 설정된 달에만 기본 예산 대신 적용된다", () => {
+  const d = makeData([], 1_000_000);
+  const monthlyBudgets = { "2026-12": 1_500_000 };
+  assert.equal(computeMonthForecast(d, "2026-11", "2026-11-28", { monthlyBudgets }).budget, 1_000_000);
+  assert.equal(computeMonthForecast(d, "2026-12", "2026-11-28", { monthlyBudgets }).budget, 1_500_000);
+});
+
+test("줄이기 어려운 카테고리로 제외한 항목은 절약 제안에서 빠진다", () => {
+  const forecast = {
+    month: "2026-11",
+    budget: 1_000_000,
+    spent: 900_000,
+    routineProjected: 300_000,
+    eventsProjected: 0,
+    projectedBalance: -200_000,
+    status: "over" as const,
+    routineByCategory: { delivery: 200_000, cafe: 100_000 },
+  };
+  const all = buildSuggestions(forecast);
+  assert.equal(all[0].category, "delivery");
+
+  const filtered = buildSuggestions(forecast, ["delivery"]);
+  assert.equal(filtered.every((s) => s.category !== "delivery"), true);
+  assert.equal(filtered[0].category, "cafe");
+});
+
+test("예측 정확도 리포트가 예상과 실제 지출이 모두 있는 일정의 정확도를 계산한다", () => {
+  const d: AppData = {
+    userName: "나",
+    budget: 1_000_000,
+    events: [
+      {
+        id: "e1",
+        title: "성수동 모임",
+        startDate: "2026-11-20",
+        endDate: "2026-11-20",
+        eventType: "friends",
+        location: "성수동",
+        source: "ai",
+        prediction: {
+          title: "성수동 모임",
+          startDate: "2026-11-20",
+          endDate: "2026-11-20",
+          eventType: "friends",
+          location: "성수동",
+          items: [{ category: "meal", label: "식사", amount: 50_000 }],
+          reasons: [],
+          savingTips: [],
+        },
+      },
+    ],
+    transactions: [
+      { id: "t1", date: "2026-11-20", amount: 45_000, category: "meal", merchant: "성수 파스타", eventId: "e1" },
+    ],
+  };
+  const report = buildPredictionAccuracy(d, "2026-11-28");
+  assert.equal(report.count, 1);
+  assert.equal(report.averageAccuracy, 90);
+  assert.equal(report.entries[0].diff, -5_000);
 });
