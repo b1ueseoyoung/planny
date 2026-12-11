@@ -172,3 +172,6 @@ export interface FixedExpense {
 
 /** 달별 저장된 예산 조정 목표 (카테고리별 절감 비율) */
 export type MonthlyGoals = Record<MonthKey, Adjustments>;
+
+/** 특정 달에만 따로 설정한 생활비 예산 (없으면 AppData.budget 기본값 사용) */
+export type MonthlyBudgets = Record<MonthKey, number>;

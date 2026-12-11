@@ -6,7 +6,7 @@ import {
   IconCircleCheck,
   IconFlame,
 } from "@tabler/icons-react";
-import type { Adjustments, AppData, FixedExpense, ISODate, MonthForecast } from "@/lib/types";
+import type { Adjustments, AppData, FixedExpense, ISODate, MonthForecast, MonthlyBudgets } from "@/lib/types";
 import { monthEnd, monthKey, monthStart } from "@/lib/date";
 import { formatCompact, formatSignedWon } from "@/lib/format";
 import { dailySpend } from "@/lib/forecast";
@@ -22,12 +22,14 @@ export function ForecastTiles({
   forecast,
   fixedExpenses = [],
   adjustments,
+  monthlyBudgets,
 }: {
   data: AppData;
   today: ISODate;
   forecast: MonthForecast;
   fixedExpenses?: FixedExpense[];
   adjustments?: Adjustments;
+  monthlyBudgets?: MonthlyBudgets;
 }) {
   const isPast = forecast.month < monthKey(today);
 
@@ -42,7 +44,7 @@ export function ForecastTiles({
         isPast={isPast}
       />
       <RiskTile forecast={forecast} isPast={isPast} />
-      <StreakTile data={data} today={today} />
+      <StreakTile data={data} today={today} monthlyBudgets={monthlyBudgets} />
     </section>
   );
 }
@@ -238,8 +240,16 @@ function RiskTile({ forecast, isPast }: { forecast: MonthForecast; isPast: boole
 }
 
 /** 하루 예산 지킨 날 연속 기록 */
-function StreakTile({ data, today }: { data: AppData; today: ISODate }) {
-  const { streak, kept, passed, recent } = budgetStreak(data, today);
+function StreakTile({
+  data,
+  today,
+  monthlyBudgets,
+}: {
+  data: AppData;
+  today: ISODate;
+  monthlyBudgets?: MonthlyBudgets;
+}) {
+  const { streak, kept, passed, recent } = budgetStreak(data, today, monthlyBudgets);
 
   return (
     <div className="rounded-3xl bg-flame p-4 text-on-accent">

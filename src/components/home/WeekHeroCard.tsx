@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { IconChevronDown, IconChevronUp, IconTrendingDown, IconTrendingUp } from "@tabler/icons-react";
-import type { Adjustments, AppData, FixedExpense, ISODate, MonthForecast } from "@/lib/types";
+import type { Adjustments, AppData, FixedExpense, ISODate, MonthForecast, MonthlyBudgets } from "@/lib/types";
 import { monthKey } from "@/lib/date";
 import { formatCompact } from "@/lib/format";
 import { dailyBudgetOf, type WeekSummary } from "@/lib/home-summary";
@@ -16,6 +16,7 @@ export function WeekHeroCard({
   forecast,
   fixedExpenses = [],
   adjustments,
+  monthlyBudgets,
   selected,
   expanded,
   onSelect,
@@ -28,6 +29,7 @@ export function WeekHeroCard({
   forecast: MonthForecast;
   fixedExpenses?: FixedExpense[];
   adjustments?: Adjustments;
+  monthlyBudgets?: MonthlyBudgets;
   selected: ISODate;
   expanded: boolean;
   onSelect: (date: ISODate) => void;
@@ -65,6 +67,7 @@ export function WeekHeroCard({
             today={today}
             fixedExpenses={fixedExpenses}
             adjustments={adjustments}
+            monthlyBudgets={monthlyBudgets}
             selected={selected}
             onSelect={onSelect}
           />
@@ -73,7 +76,7 @@ export function WeekHeroCard({
             days={week.days}
             today={today}
             selected={selected}
-            dailyBudget={dailyBudgetOf(data, today)}
+            dailyBudget={dailyBudgetOf(data, today, monthlyBudgets)}
             onSelect={onSelect}
           />
         )}

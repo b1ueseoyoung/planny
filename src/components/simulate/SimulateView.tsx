@@ -4,12 +4,12 @@
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { IconBulb, IconCheck, IconPigMoney, IconRotate, IconTargetArrow } from "@tabler/icons-react";
+import { IconBulb, IconCheck, IconLock, IconPigMoney, IconRotate, IconTargetArrow } from "@tabler/icons-react";
 import { useAppData } from "@/lib/store";
 import { addMonths, monthKey } from "@/lib/date";
 import { budgetStatus, computeMonthForecast, isUpcoming } from "@/lib/forecast";
 import { buildSuggestions } from "@/lib/suggestions";
-import { ADJUSTABLE_CATEGORIES } from "@/lib/categories";
+import { ADJUSTABLE_CATEGORIES, CATEGORY_LABEL } from "@/lib/categories";
 import { formatCompact, formatWon } from "@/lib/format";
 import type { Adjustments, Category, MonthForecast, MonthKey, Suggestion } from "@/lib/types";
 import { Card, CardTitle } from "@/components/ui/Card";
@@ -30,7 +30,17 @@ export function SimulateView() {
 }
 
 function Simulator({ initialMonth }: { initialMonth: MonthKey | null }) {
-  const { data, today, fixedExpenses, savedGoals, saveMonthGoal, clearMonthGoal } = useAppData();
+  const {
+    data,
+    today,
+    fixedExpenses,
+    savedGoals,
+    monthlyBudgets,
+    excludedCategories,
+    saveMonthGoal,
+    clearMonthGoal,
+    toggleExcludedCategory,
+  } = useAppData();
   const thisMonth = monthKey(today);
   const nextMonth = addMonths(thisMonth, 1);
   const startMonth = initialMonth ?? thisMonth;
@@ -56,11 +66,11 @@ function Simulator({ initialMonth }: { initialMonth: MonthKey | null }) {
   const eventTipSaving = eventTips.reduce((sum, tip) => (pickedTips[tip.key] ? sum + tip.amount : sum), 0);
 
   const base = useMemo(
-    () => computeMonthForecast(data, month, today, { fixedExpenses }),
-    [data, month, today, fixedExpenses],
+    () => computeMonthForecast(data, month, today, { fixedExpenses, monthlyBudgets }),
+    [data, month, today, fixedExpenses, monthlyBudgets],
   );
   const simulated: MonthForecast = useMemo(() => {
-    const f = computeMonthForecast(data, month, today, { fixedExpenses, adjustments });
+    const f = computeMonthForecast(data, month, today, { fixedExpenses, monthlyBudgets, adjustments });
     if (eventTipSaving <= 0) return f;
     const eventsProjected = Math.max(0, f.eventsProjected - eventTipSaving);
     const projectedBalance = Math.round(f.budget - (f.spent + f.routineProjected + eventsProjected));
@@ -70,8 +80,8 @@ function Simulator({ initialMonth }: { initialMonth: MonthKey | null }) {
       projectedBalance,
       status: budgetStatus(projectedBalance, f.budget),
     };
-  }, [data, month, today, fixedExpenses, adjustments, eventTipSaving]);
-  const suggestions = useMemo(() => buildSuggestions(base), [base]);
+  }, [data, month, today, fixedExpenses, monthlyBudgets, adjustments, eventTipSaving]);
+  const suggestions = useMemo(() => buildSuggestions(base, excludedCategories), [base, excludedCategories]);
 
   const categories = ADJUSTABLE_CATEGORIES.filter((c) => (base.routineByCategory[c] ?? 0) > 0);
   const hasAdjustments = Object.values(adjustments).some((ratio) => (ratio ?? 0) > 0);
@@ -110,6 +120,19 @@ function Simulator({ initialMonth }: { initialMonth: MonthKey | null }) {
     setAdjustments({});
     setPickedTips({});
     setSavedNotice(false);
+  }
+
+  function handleToggleExcluded(category: Category) {
+    const willExclude = !excludedCategories.includes(category);
+    toggleExcludedCategory(category);
+    if (willExclude) {
+      setAdjustments((prev) => {
+        if (!prev[category]) return prev;
+        const next = { ...prev };
+        delete next[category];
+        return next;
+      });
+    }
   }
 
   const totalSaving = simulated.projectedBalance - base.projectedBalance;
@@ -217,38 +240,73 @@ function Simulator({ initialMonth }: { initialMonth: MonthKey | null }) {
           )}
 
           {categories.length > 0 && (
-            <Card>
-              <CardTitle
-                right={
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setAdjustments({});
-                      setPickedTips({});
-                      setSavedNotice(false);
-                    }}
-                    disabled={!hasAdjustments && eventTipSaving === 0}
-                  >
-                    <IconRotate size={16} aria-hidden />
-                    초기화
-                  </Button>
-                }
-              >
-                항목별로 줄여 보기
-              </CardTitle>
-              <ul className="space-y-6">
-                {categories.map((category) => (
-                  <CategorySlider
-                    key={category}
-                    category={category}
-                    base={base.routineByCategory[category] ?? 0}
-                    ratio={adjustments[category] ?? 0}
-                    periodLabel={month === thisMonth ? "남은 기간 예상" : "한 달 예상"}
-                    onChange={(ratio) => setRatio(category, ratio)}
-                  />
-                ))}
-              </ul>
-            </Card>
+            <>
+              <Card>
+                <CardTitle
+                  right={
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setAdjustments({});
+                        setPickedTips({});
+                        setSavedNotice(false);
+                      }}
+                      disabled={!hasAdjustments && eventTipSaving === 0}
+                    >
+                      <IconRotate size={16} aria-hidden />
+                      초기화
+                    </Button>
+                  }
+                >
+                  항목별로 줄여 보기
+                </CardTitle>
+                <ul className="space-y-6">
+                  {categories.map((category) => (
+                    <CategorySlider
+                      key={category}
+                      category={category}
+                      base={base.routineByCategory[category] ?? 0}
+                      ratio={adjustments[category] ?? 0}
+                      periodLabel={month === thisMonth ? "남은 기간 예상" : "한 달 예상"}
+                      onChange={(ratio) => setRatio(category, ratio)}
+                    />
+                  ))}
+                </ul>
+              </Card>
+
+              <Card>
+                <CardTitle>
+                  <span className="inline-flex items-center gap-1.5">
+                    <IconLock size={15} className="text-muted" aria-hidden />
+                    줄이기 어려운 항목 제외
+                  </span>
+                </CardTitle>
+                <p className="mb-3 text-xs text-muted">
+                  고른 항목은 홈과 조정 화면의 절약 제안에서 자동으로 빠져요.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {ADJUSTABLE_CATEGORIES.map((category) => {
+                    const excluded = excludedCategories.includes(category);
+                    return (
+                      <button
+                        key={category}
+                        type="button"
+                        aria-pressed={excluded}
+                        onClick={() => handleToggleExcluded(category)}
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition ${
+                          excluded
+                            ? "bg-primary-fill text-on-primary ring-primary-fill"
+                            : "bg-surface-2 text-ink-2 ring-line hover:text-ink"
+                        }`}
+                      >
+                        {CATEGORY_LABEL[category]}
+                        {excluded ? " · 제외됨" : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Card>
+            </>
           )}
         </>
       )}

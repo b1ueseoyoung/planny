@@ -18,7 +18,7 @@ import { UpcomingEvents } from "./UpcomingEvents";
 import { CategoryCards } from "./CategoryCards";
 
 export function HomeScreen() {
-  const { data, today, fixedExpenses, savedGoals } = useAppData();
+  const { data, today, fixedExpenses, savedGoals, monthlyBudgets, excludedCategories } = useAppData();
   // 일정 추가 후 /?date=YYYY-MM-DD 로 돌아오면 그 날짜를 보여준다 (이번 주가 아니면 달력을 펼친 채로)
   const dateParam = useSearchParams().get("date");
   const initialDate = isSupportedDate(dateParam) ? dateParam : today;
@@ -46,8 +46,8 @@ export function HomeScreen() {
   const currentMonthGoal = savedGoals[monthKey(today)];
 
   const forecast = useMemo(
-    () => computeMonthForecast(data, month, today, { fixedExpenses, adjustments: activeGoal }),
-    [data, month, today, fixedExpenses, activeGoal],
+    () => computeMonthForecast(data, month, today, { fixedExpenses, adjustments: activeGoal, monthlyBudgets }),
+    [data, month, today, fixedExpenses, activeGoal, monthlyBudgets],
   );
   const week = useMemo(
     () => weekSummary(data, today, fixedExpenses, currentMonthGoal),
@@ -124,6 +124,7 @@ export function HomeScreen() {
         forecast={forecast}
         fixedExpenses={fixedExpenses}
         adjustments={activeGoal}
+        monthlyBudgets={monthlyBudgets}
         selected={selected}
         expanded={expanded}
         onSelect={setSelected}
@@ -136,8 +137,15 @@ export function HomeScreen() {
         forecast={forecast}
         fixedExpenses={fixedExpenses}
         adjustments={activeGoal}
+        monthlyBudgets={monthlyBudgets}
       />
-      <AiInsightCard data={data} today={today} week={week} forecast={forecast} />
+      <AiInsightCard
+        data={data}
+        today={today}
+        week={week}
+        forecast={forecast}
+        excludedCategories={excludedCategories}
+      />
       <UpcomingEvents />
       <CategoryCards data={data} today={today} forecast={forecast} />
 

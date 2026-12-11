@@ -9,10 +9,12 @@ import type {
   FixedExpense,
   ISODate,
   MonthForecast,
+  MonthlyBudgets,
   Transaction,
 } from "./types";
 import { addDays, dayOfWeek, daysInMonth, monthKey, monthStart, parseISODate, toISODate } from "./date";
 import {
+  budgetForMonth,
   dailySpend,
   fixedExpensesInRange,
   isUpcoming,
@@ -37,9 +39,10 @@ export function weekLabelKo(today: ISODate): string {
   return `${m}월 ${WEEK_ORDINAL[index]} 주`;
 }
 
-/** 하루 예산: 월 예산을 그 달 일수로 나눈 값 */
-export function dailyBudgetOf(data: AppData, date: ISODate): number {
-  return data.budget / daysInMonth(monthKey(date));
+/** 하루 예산: 그 달의 예산을 일수로 나눈 값 */
+export function dailyBudgetOf(data: AppData, date: ISODate, monthlyBudgets?: MonthlyBudgets): number {
+  const m = monthKey(date);
+  return budgetForMonth(data, m, monthlyBudgets) / daysInMonth(m);
 }
 
 export interface WeekSummary {
@@ -95,8 +98,8 @@ export interface BudgetStreak {
 }
 
 /** 하루 예산 안에서 쓴 날. 오늘은 아직 안 끝나서 어제까지만, 그리고 기록이 시작된 날 이후만 센다 */
-export function budgetStreak(data: AppData, today: ISODate): BudgetStreak {
-  const dailyBudget = dailyBudgetOf(data, today);
+export function budgetStreak(data: AppData, today: ISODate, monthlyBudgets?: MonthlyBudgets): BudgetStreak {
+  const dailyBudget = dailyBudgetOf(data, today, monthlyBudgets);
   const kept = (d: DaySpend) => d.hasRecord && d.amount <= dailyBudget;
   const history = dailySpend(data, addDays(today, -60), addDays(today, -1), today);
 

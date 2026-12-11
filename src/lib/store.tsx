@@ -18,10 +18,12 @@ import type {
   Adjustments,
   AppData,
   CalendarEvent,
+  Category,
   EventPrediction,
   FixedExpense,
   ISODate,
   MonthKey,
+  MonthlyBudgets,
   MonthlyGoals,
   PredictionSource,
   Transaction,
@@ -32,6 +34,8 @@ import { todayISO } from "./date";
 const STORAGE_KEY = "calendar-ai:data:v1";
 const FIXED_EXPENSES_KEY = "planny:fixed-expenses:v1";
 const MONTHLY_GOALS_KEY = "planny:monthly-goals:v1";
+const MONTHLY_BUDGETS_KEY = "planny:monthly-budgets:v1";
+const EXCLUDED_CATEGORIES_KEY = "planny:excluded-categories:v1";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type NewTransactionInput = Omit<Transaction, "id">;
@@ -69,6 +73,8 @@ interface AppDataContextValue {
   today: ISODate;
   fixedExpenses: FixedExpense[];
   savedGoals: MonthlyGoals;
+  monthlyBudgets: MonthlyBudgets;
+  excludedCategories: Category[];
   auth: AuthState;
   addEvent: (prediction: EventPrediction, source: PredictionSource) => CalendarEvent;
   updateEvent: (id: string, patch: UpdateEventPatch) => void;
@@ -79,6 +85,9 @@ interface AppDataContextValue {
   importTransactions: (inputs: NewTransactionInput[]) => number;
   replaceAppData: (next: AppData) => void;
   setBudget: (budget: number) => void;
+  setMonthBudget: (month: MonthKey, budget: number) => void;
+  clearMonthBudget: (month: MonthKey) => void;
+  toggleExcludedCategory: (category: Category) => void;
   setUserName: (name: string) => void;
   addFixedExpense: (input: NewFixedExpenseInput) => FixedExpense;
   updateFixedExpense: (id: string, patch: UpdateFixedExpensePatch) => void;
@@ -126,6 +135,32 @@ function loadMonthlyGoals(): MonthlyGoals {
     // 무시
   }
   return {};
+}
+
+function loadMonthlyBudgets(): MonthlyBudgets {
+  try {
+    const raw = localStorage.getItem(MONTHLY_BUDGETS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") return parsed as MonthlyBudgets;
+    }
+  } catch {
+    // 무시
+  }
+  return {};
+}
+
+function loadExcludedCategories(): Category[] {
+  try {
+    const raw = localStorage.getItem(EXCLUDED_CATEGORIES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as Category[];
+    }
+  } catch {
+    // 무시
+  }
+  return [];
 }
 
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
@@ -193,6 +228,8 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(() => loadData(today));
   const [fixedExpenses, setFixedExpenses] = useState<FixedExpense[]>(() => loadFixedExpenses());
   const [savedGoals, setSavedGoals] = useState<MonthlyGoals>(() => loadMonthlyGoals());
+  const [monthlyBudgets, setMonthlyBudgets] = useState<MonthlyBudgets>(() => loadMonthlyBudgets());
+  const [excludedCategories, setExcludedCategories] = useState<Category[]>(() => loadExcludedCategories());
 
   const [serverConfigured, setServerConfigured] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
@@ -233,6 +270,22 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       // 무시
     }
   }, [savedGoals]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MONTHLY_BUDGETS_KEY, JSON.stringify(monthlyBudgets));
+    } catch {
+      // 무시
+    }
+  }, [monthlyBudgets]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(EXCLUDED_CATEGORIES_KEY, JSON.stringify(excludedCategories));
+    } catch {
+      // 무시
+    }
+  }, [excludedCategories]);
 
   const pullFromServer = useCallback(async (): Promise<AuthActionResult> => {
     try {
@@ -615,6 +668,24 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     [syncProfile],
   );
 
+  const setMonthBudget = useCallback((month: MonthKey, budget: number) => {
+    setMonthlyBudgets((prev) => ({ ...prev, [month]: Math.max(0, Math.round(budget)) }));
+  }, []);
+
+  const clearMonthBudget = useCallback((month: MonthKey) => {
+    setMonthlyBudgets((prev) => {
+      const rest = { ...prev };
+      delete rest[month];
+      return rest;
+    });
+  }, []);
+
+  const toggleExcludedCategory = useCallback((category: Category) => {
+    setExcludedCategories((prev) =>
+      prev.includes(category) ? prev.filter((c) => c !== category) : [...prev, category],
+    );
+  }, []);
+
   const setUserName = useCallback(
     (userName: string) => {
       setData((prev) => ({ ...prev, userName }));
@@ -669,6 +740,8 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     setData(next);
     setFixedExpenses([]);
     setSavedGoals({});
+    setMonthlyBudgets({});
+    setExcludedCategories([]);
     if (authRef.current) {
       void uploadAppData(next);
     }
@@ -707,6 +780,8 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       today,
       fixedExpenses,
       savedGoals,
+      monthlyBudgets,
+      excludedCategories,
       auth,
       addEvent,
       updateEvent,
@@ -717,6 +792,9 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       importTransactions,
       replaceAppData,
       setBudget,
+      setMonthBudget,
+      clearMonthBudget,
+      toggleExcludedCategory,
       setUserName,
       addFixedExpense,
       updateFixedExpense,
@@ -731,6 +809,8 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       today,
       fixedExpenses,
       savedGoals,
+      monthlyBudgets,
+      excludedCategories,
       auth,
       addEvent,
       updateEvent,
@@ -741,6 +821,9 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       importTransactions,
       replaceAppData,
       setBudget,
+      setMonthBudget,
+      clearMonthBudget,
+      toggleExcludedCategory,
       setUserName,
       addFixedExpense,
       updateFixedExpense,

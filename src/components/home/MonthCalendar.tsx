@@ -1,8 +1,8 @@
 import { IconCheck } from "@tabler/icons-react";
-import type { Adjustments, AppData, FixedExpense, ISODate, MonthKey } from "@/lib/types";
+import type { Adjustments, AppData, FixedExpense, ISODate, MonthKey, MonthlyBudgets } from "@/lib/types";
 import { dayOfWeek, daysInMonth, formatDateKo, monthEnd, monthStart, WEEKDAYS_KO } from "@/lib/date";
 import { formatCompact } from "@/lib/format";
-import { dailySpend, type DaySpend } from "@/lib/forecast";
+import { budgetForMonth, dailySpend, type DaySpend } from "@/lib/forecast";
 import { DayDot, daySpendLabel } from "./DayDot";
 
 interface Props {
@@ -11,14 +11,24 @@ interface Props {
   today: ISODate;
   fixedExpenses?: FixedExpense[];
   adjustments?: Adjustments;
+  monthlyBudgets?: MonthlyBudgets;
   selected: ISODate;
   onSelect: (date: ISODate) => void;
 }
 
 /** 점 히트맵 월간 달력: 날짜마다 점 하나, 고른 날엔 금액 툴팁 */
-export function MonthCalendar({ data, month, today, fixedExpenses = [], adjustments, selected, onSelect }: Props) {
+export function MonthCalendar({
+  data,
+  month,
+  today,
+  fixedExpenses = [],
+  adjustments,
+  monthlyBudgets,
+  selected,
+  onSelect,
+}: Props) {
   const days = dailySpend(data, monthStart(month), monthEnd(month), today, fixedExpenses, adjustments);
-  const dailyBudget = data.budget / daysInMonth(month);
+  const dailyBudget = budgetForMonth(data, month, monthlyBudgets) / daysInMonth(month);
   const offset = dayOfWeek(monthStart(month));
 
   return (

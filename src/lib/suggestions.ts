@@ -8,9 +8,12 @@ const roundTo100 = (n: number) => Math.round(n / 100) * 100;
 /**
  * 줄일 여지가 큰(남은 기간 예상 금액이 큰) 카테고리부터 30%씩 줄이기를 제안하고,
  * 30%로는 다 못 메우면 50%로 올린다.
- * TODO: 사용자가 "이건 못 줄여" 하는 카테고리 제외하기, AI가 제안 문구 다듬기
+ * 사용자가 "못 줄이는 항목"으로 제외한 카테고리는 제안에서 뺀다.
  */
-export function buildSuggestions(forecast: MonthForecast): Suggestion[] {
+export function buildSuggestions(
+  forecast: MonthForecast,
+  excludedCategories: readonly Category[] = [],
+): Suggestion[] {
   if (forecast.status === "safe") return [];
 
   // 넘으면 0원까지, 빠듯하면 '여유' 기준(예산의 10%)까지 메울 금액
@@ -20,10 +23,12 @@ export function buildSuggestions(forecast: MonthForecast): Suggestion[] {
       : forecast.budget * TIGHT_RATIO - forecast.projectedBalance;
   if (need <= 0) return [];
 
-  const candidates = ADJUSTABLE_CATEGORIES.map((category) => ({
-    category,
-    base: forecast.routineByCategory[category] ?? 0,
-  }))
+  const excluded = new Set(excludedCategories);
+  const candidates = ADJUSTABLE_CATEGORIES.filter((category) => !excluded.has(category))
+    .map((category) => ({
+      category,
+      base: forecast.routineByCategory[category] ?? 0,
+    }))
     .filter((c) => c.base > 0)
     .sort((a, b) => b.base - a.base);
 

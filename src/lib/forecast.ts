@@ -10,6 +10,7 @@ import type {
   ISODate,
   MonthForecast,
   MonthKey,
+  MonthlyBudgets,
 } from "./types";
 import { addDays, addMonths, daysInMonth, diffDays, monthEnd, monthKey } from "./date";
 
@@ -25,6 +26,14 @@ export interface ForecastOptions {
   extraEvent?: EventPrediction | null;
   /** 등록된 고정 지출 (결제일 기준으로 정확히 반영) */
   fixedExpenses?: FixedExpense[];
+  /** 달마다 따로 설정한 예산 (해당 달에 값이 있으면 기본 예산 대신 사용) */
+  monthlyBudgets?: MonthlyBudgets;
+}
+
+/** 특정 달에 적용할 예산 (달별 맞춤 예산 우선, 없으면 기본 예산) */
+export function budgetForMonth(data: AppData, month: MonthKey, monthlyBudgets?: MonthlyBudgets): number {
+  const custom = monthlyBudgets?.[month];
+  return typeof custom === "number" && Number.isFinite(custom) && custom >= 0 ? custom : data.budget;
 }
 
 /** 예측 항목 금액 합계 */
@@ -248,7 +257,8 @@ export function computeMonthForecast(
   today: ISODate,
   options: ForecastOptions = {},
 ): MonthForecast {
-  const { adjustments = {}, extraEvent = null, fixedExpenses = [] } = options;
+  const { adjustments = {}, extraEvent = null, fixedExpenses = [], monthlyBudgets } = options;
+  const budget = budgetForMonth(data, month, monthlyBudgets);
   const currentMonth = monthKey(today);
   const phase = month < currentMonth ? "past" : month === currentMonth ? "current" : "future";
 
@@ -299,15 +309,15 @@ export function computeMonthForecast(
     }
   }
 
-  const projectedBalance = Math.round(data.budget - (spent + routineProjected + eventsProjected));
+  const projectedBalance = Math.round(budget - (spent + routineProjected + eventsProjected));
   return {
     month,
-    budget: data.budget,
+    budget,
     spent: Math.round(spent),
     routineProjected,
     eventsProjected: Math.round(eventsProjected),
     projectedBalance,
-    status: budgetStatus(projectedBalance, data.budget),
+    status: budgetStatus(projectedBalance, budget),
     routineByCategory,
   };
 }

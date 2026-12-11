@@ -7,7 +7,7 @@ import {
   IconSun,
   type TablerIcon,
 } from "@tabler/icons-react";
-import type { AppData, CalendarEvent, ISODate, MonthForecast } from "@/lib/types";
+import type { AppData, CalendarEvent, Category, ISODate, MonthForecast } from "@/lib/types";
 import { dDayLabel, monthKey } from "@/lib/date";
 import { formatCompact } from "@/lib/format";
 import { predictionTotal } from "@/lib/forecast";
@@ -34,16 +34,18 @@ export function AiInsightCard({
   today,
   week,
   forecast,
+  excludedCategories = [],
 }: {
   data: AppData;
   today: ISODate;
   week: WeekSummary;
   forecast: MonthForecast;
+  excludedCategories?: readonly Category[];
 }) {
   const weather = spendWeather(week.total, week.usual);
   const WeatherIcon = WEATHER_ICON[weather];
   const event = biggestUpcomingEvent(data, today);
-  const suggestion = buildSuggestions(forecast)[0];
+  const suggestion = buildSuggestions(forecast, excludedCategories)[0];
   const chip = event ? (event.source === "ai" ? "AI 예측" : "목업 예측") : "예측 요약";
   const monthLabel = forecast.month === monthKey(today) ? "이번 달" : `${Number(forecast.month.slice(5))}월`;
 
