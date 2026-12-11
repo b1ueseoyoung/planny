@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { IconChevronDown, IconChevronUp, IconTrendingDown, IconTrendingUp } from "@tabler/icons-react";
-import type { AppData, ISODate, MonthForecast } from "@/lib/types";
+import type { Adjustments, AppData, FixedExpense, ISODate, MonthForecast } from "@/lib/types";
 import { monthKey } from "@/lib/date";
 import { formatCompact } from "@/lib/format";
 import { dailyBudgetOf, type WeekSummary } from "@/lib/home-summary";
@@ -14,6 +14,8 @@ export function WeekHeroCard({
   today,
   week,
   forecast,
+  fixedExpenses = [],
+  adjustments,
   selected,
   expanded,
   onSelect,
@@ -24,6 +26,8 @@ export function WeekHeroCard({
   week: WeekSummary;
   /** 펼쳤을 때 보여줄 달의 예측 */
   forecast: MonthForecast;
+  fixedExpenses?: FixedExpense[];
+  adjustments?: Adjustments;
   selected: ISODate;
   expanded: boolean;
   onSelect: (date: ISODate) => void;
@@ -38,7 +42,9 @@ export function WeekHeroCard({
     <Card className="!p-4">
       {expanded ? (
         <BigAmount label={isPast ? `${m}월 쓴 돈` : `${m}월 예상 지출`} amount={monthTotal}>
-          예산 {formatCompact(forecast.budget)}원의 {Math.round((monthTotal / forecast.budget) * 100)}%
+          {forecast.budget > 0
+            ? `예산 ${formatCompact(forecast.budget)}원의 ${Math.round((monthTotal / forecast.budget) * 100)}%`
+            : "설정한 한 달 예산이 0원이에요"}
         </BigAmount>
       ) : (
         <BigAmount label="이번 주 예상 지출" amount={week.total}>
@@ -53,7 +59,15 @@ export function WeekHeroCard({
 
       <div className="mt-4">
         {expanded ? (
-          <MonthCalendar data={data} month={forecast.month} today={today} selected={selected} onSelect={onSelect} />
+          <MonthCalendar
+            data={data}
+            month={forecast.month}
+            today={today}
+            fixedExpenses={fixedExpenses}
+            adjustments={adjustments}
+            selected={selected}
+            onSelect={onSelect}
+          />
         ) : (
           <WeekStrip
             days={week.days}

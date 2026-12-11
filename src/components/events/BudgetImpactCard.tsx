@@ -12,10 +12,11 @@ import { StatusBadge, statusMessage } from "@/components/ui/StatusBadge";
 
 /** 이 일정을 추가하면 그 달 예상 잔액이 어떻게 바뀌는지 */
 export function BudgetImpactCard({ prediction }: { prediction: EventPrediction }) {
-  const { data, today } = useAppData();
+  const { data, today, fixedExpenses, savedGoals } = useAppData();
   const month = monthKey(prediction.startDate);
-  const before = computeMonthForecast(data, month, today);
-  const after = computeMonthForecast(data, month, today, { extraEvent: prediction });
+  const adjustments = savedGoals[month];
+  const before = computeMonthForecast(data, month, today, { fixedExpenses, adjustments });
+  const after = computeMonthForecast(data, month, today, { fixedExpenses, adjustments, extraEvent: prediction });
   const suggestions = buildSuggestions(after).slice(0, 3);
   // 예산 예측(computeMonthForecast)은 오늘부터의 일정만 더한다. 지난 날짜면 추가 전후가 같아서 이유를 알려준다.
   const isPast = prediction.startDate < today;

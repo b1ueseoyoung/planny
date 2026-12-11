@@ -1,19 +1,17 @@
 "use client";
 
-// 조정 화면 본체. 이번 달/다음 달을 골라 카테고리별로 줄여 보고, 월말 잔액 변화를 바로 보여준다.
-// TODO: 조정값을 '이번 달 목표'로 저장해서 홈 화면 예측에도 반영하기
-// TODO: 일정 자체를 바꿔 보는 시뮬레이션 (예: 여행 숙소 바꾸기 → prediction.savingTips 활용)
-// TODO: 카테고리별 실천 팁 보여주기 (예: 배달 대신 장보기)
+// 조정 화면 본체. 이번 달/다음 달을 골라 카테고리·일정 절약을 시뮬레이션하고, 이 달 목표로 저장해 홈 예측에 반영한다.
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { IconBulb, IconPigMoney, IconRotate } from "@tabler/icons-react";
+import { IconBulb, IconCheck, IconPigMoney, IconRotate, IconTargetArrow } from "@tabler/icons-react";
 import { useAppData } from "@/lib/store";
 import { addMonths, monthKey } from "@/lib/date";
-import { computeMonthForecast } from "@/lib/forecast";
+import { budgetStatus, computeMonthForecast, isUpcoming } from "@/lib/forecast";
 import { buildSuggestions } from "@/lib/suggestions";
 import { ADJUSTABLE_CATEGORIES } from "@/lib/categories";
-import type { Adjustments, Category, MonthKey, Suggestion } from "@/lib/types";
+import { formatCompact, formatWon } from "@/lib/format";
+import type { Adjustments, Category, MonthForecast, MonthKey, Suggestion } from "@/lib/types";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { MonthToggle } from "./MonthToggle";
@@ -32,35 +30,69 @@ export function SimulateView() {
 }
 
 function Simulator({ initialMonth }: { initialMonth: MonthKey | null }) {
-  const { data, today } = useAppData();
+  const { data, today, fixedExpenses, savedGoals, saveMonthGoal, clearMonthGoal } = useAppData();
   const thisMonth = monthKey(today);
   const nextMonth = addMonths(thisMonth, 1);
+  const startMonth = initialMonth ?? thisMonth;
 
-  const [month, setMonth] = useState<MonthKey>(initialMonth ?? thisMonth);
-  const [adjustments, setAdjustments] = useState<Adjustments>({});
+  const [month, setMonth] = useState<MonthKey>(startMonth);
+  const [adjustments, setAdjustments] = useState<Adjustments>(() => savedGoals[startMonth] ?? {});
+  const [pickedTips, setPickedTips] = useState<Record<string, boolean>>({});
+  const [savedNotice, setSavedNotice] = useState(false);
 
-  const base = useMemo(() => computeMonthForecast(data, month, today), [data, month, today]);
-  const simulated = useMemo(
-    () => computeMonthForecast(data, month, today, { adjustments }),
-    [data, month, today, adjustments],
+  const eventTips = useMemo(() => {
+    const list: { key: string; eventTitle: string; label: string; amount: number }[] = [];
+    for (const ev of data.events) {
+      if (!ev.prediction || monthKey(ev.startDate) !== month || !isUpcoming(data, ev, today)) continue;
+      ev.prediction.savingTips.forEach((tip, idx) => {
+        if (tip.amount > 0) {
+          list.push({ key: `${ev.id}:${idx}`, eventTitle: ev.title, label: tip.label, amount: tip.amount });
+        }
+      });
+    }
+    return list;
+  }, [data, month, today]);
+
+  const eventTipSaving = eventTips.reduce((sum, tip) => (pickedTips[tip.key] ? sum + tip.amount : sum), 0);
+
+  const base = useMemo(
+    () => computeMonthForecast(data, month, today, { fixedExpenses }),
+    [data, month, today, fixedExpenses],
   );
+  const simulated: MonthForecast = useMemo(() => {
+    const f = computeMonthForecast(data, month, today, { fixedExpenses, adjustments });
+    if (eventTipSaving <= 0) return f;
+    const eventsProjected = Math.max(0, f.eventsProjected - eventTipSaving);
+    const projectedBalance = Math.round(f.budget - (f.spent + f.routineProjected + eventsProjected));
+    return {
+      ...f,
+      eventsProjected,
+      projectedBalance,
+      status: budgetStatus(projectedBalance, f.budget),
+    };
+  }, [data, month, today, fixedExpenses, adjustments, eventTipSaving]);
   const suggestions = useMemo(() => buildSuggestions(base), [base]);
 
   const categories = ADJUSTABLE_CATEGORIES.filter((c) => (base.routineByCategory[c] ?? 0) > 0);
   const hasAdjustments = Object.values(adjustments).some((ratio) => (ratio ?? 0) > 0);
+  const hasSavedGoal = Boolean(savedGoals[month] && Object.values(savedGoals[month]).some((r) => (r ?? 0) > 0));
   const isPast = month < thisMonth;
   const monthOptions = [thisMonth, nextMonth].includes(month) ? [thisMonth, nextMonth] : [thisMonth, nextMonth, month];
 
   function changeMonth(next: MonthKey) {
     setMonth(next);
-    setAdjustments({}); // 달이 바뀌면 조정값도 처음부터
+    setAdjustments(savedGoals[next] ?? {});
+    setPickedTips({});
+    setSavedNotice(false);
   }
 
   function setRatio(category: Category, ratio: number) {
+    setSavedNotice(false);
     setAdjustments((prev) => ({ ...prev, [category]: ratio }));
   }
 
   function applyAll(list: Suggestion[]) {
+    setSavedNotice(false);
     setAdjustments((prev) => {
       const next = { ...prev };
       for (const s of list) next[s.category] = s.ratio;
@@ -68,10 +100,57 @@ function Simulator({ initialMonth }: { initialMonth: MonthKey | null }) {
     });
   }
 
+  function handleSaveGoal() {
+    saveMonthGoal(month, adjustments);
+    setSavedNotice(true);
+  }
+
+  function handleClearGoal() {
+    clearMonthGoal(month);
+    setAdjustments({});
+    setPickedTips({});
+    setSavedNotice(false);
+  }
+
+  const totalSaving = simulated.projectedBalance - base.projectedBalance;
+
   return (
     <div className="space-y-4 px-5">
       <MonthToggle options={monthOptions} value={month} thisMonth={thisMonth} onChange={changeMonth} />
       <BalanceCompareCard month={month} base={base} simulated={simulated} />
+
+      {!isPast && (hasAdjustments || hasSavedGoal) && (
+        <Card className="!p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+                <IconTargetArrow size={16} className="text-primary" aria-hidden />
+                {Number(month.slice(5))}월 절약 목표로 저장
+              </p>
+              <p className="mt-0.5 text-xs text-muted">
+                저장하면 홈 화면의 월말 예상 잔액과 그래프에도 이 절약 계획이 반영돼요.
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 flex items-center gap-2">
+            <Button full onClick={handleSaveGoal} disabled={!hasAdjustments}>
+              <IconCheck size={16} aria-hidden />
+              {hasSavedGoal ? "목표 업데이트" : "이 달 목표로 저장"}
+              {totalSaving > 0 ? ` (+${formatCompact(totalSaving)}원)` : ""}
+            </Button>
+            {hasSavedGoal && (
+              <Button variant="secondary" onClick={handleClearGoal} className="shrink-0">
+                목표 해제
+              </Button>
+            )}
+          </div>
+          {savedNotice && (
+            <p role="status" className="mt-2 text-xs font-semibold text-good">
+              {Number(month.slice(5))}월 절약 목표로 저장했어요. 홈 화면에서 바로 확인할 수 있어요.
+            </p>
+          )}
+        </Card>
+      )}
 
       {isPast ? (
         <Card>
@@ -81,7 +160,7 @@ function Simulator({ initialMonth }: { initialMonth: MonthKey | null }) {
             이번 달 보기
           </Button>
         </Card>
-      ) : categories.length === 0 ? (
+      ) : categories.length === 0 && eventTips.length === 0 ? (
         <Card className="text-center">
           <IconPigMoney size={32} className="mx-auto text-ink-2" aria-hidden />
           <p className="mt-2 text-[15px] font-semibold text-ink">아직 줄여 볼 생활비 기록이 없어요</p>
@@ -107,30 +186,70 @@ function Simulator({ initialMonth }: { initialMonth: MonthKey | null }) {
             )
           )}
 
-          <Card>
-            <CardTitle
-              right={
-                <Button variant="ghost" onClick={() => setAdjustments({})} disabled={!hasAdjustments}>
-                  <IconRotate size={16} aria-hidden />
-                  초기화
-                </Button>
-              }
-            >
-              항목별로 줄여 보기
-            </CardTitle>
-            <ul className="space-y-6">
-              {categories.map((category) => (
-                <CategorySlider
-                  key={category}
-                  category={category}
-                  base={base.routineByCategory[category] ?? 0}
-                  ratio={adjustments[category] ?? 0}
-                  periodLabel={month === thisMonth ? "남은 기간 예상" : "한 달 예상"}
-                  onChange={(ratio) => setRatio(category, ratio)}
-                />
-              ))}
-            </ul>
-          </Card>
+          {eventTips.length > 0 && (
+            <Card>
+              <CardTitle>일정 지출 줄여 보기</CardTitle>
+              <ul className="space-y-2">
+                {eventTips.map((tip) => {
+                  const checked = Boolean(pickedTips[tip.key]);
+                  return (
+                    <li key={tip.key}>
+                      <label className="flex cursor-pointer items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => setPickedTips((prev) => ({ ...prev, [tip.key]: e.target.checked }))}
+                          className="size-4 accent-primary"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-ink">{tip.label}</p>
+                          <p className="truncate text-xs text-muted">{tip.eventTitle}</p>
+                        </div>
+                        <span className="shrink-0 text-sm font-semibold tabular-nums text-good">
+                          −{formatWon(tip.amount)}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          )}
+
+          {categories.length > 0 && (
+            <Card>
+              <CardTitle
+                right={
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setAdjustments({});
+                      setPickedTips({});
+                      setSavedNotice(false);
+                    }}
+                    disabled={!hasAdjustments && eventTipSaving === 0}
+                  >
+                    <IconRotate size={16} aria-hidden />
+                    초기화
+                  </Button>
+                }
+              >
+                항목별로 줄여 보기
+              </CardTitle>
+              <ul className="space-y-6">
+                {categories.map((category) => (
+                  <CategorySlider
+                    key={category}
+                    category={category}
+                    base={base.routineByCategory[category] ?? 0}
+                    ratio={adjustments[category] ?? 0}
+                    periodLabel={month === thisMonth ? "남은 기간 예상" : "한 달 예상"}
+                    onChange={(ratio) => setRatio(category, ratio)}
+                  />
+                ))}
+              </ul>
+            </Card>
+          )}
         </>
       )}
     </div>
