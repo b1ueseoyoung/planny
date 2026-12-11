@@ -1,7 +1,7 @@
 "use client";
 
-// 앱 데이터(예산·거래·일정)를 브라우저 localStorage에 저장하고 모든 화면에 나눠주는 곳.
-// TODO: 여러 기기에서 쓰려면 나중에 서버 DB로 옮기기
+// 앱 데이터(예산·거래·일정)를 브라우저 localStorage에 저장하고,
+// 서버 계정에 로그인돼 있으면 Next BFF(/api/*)를 통해 Spring Boot DB와 동기화한다.
 
 import {
   createContext,
@@ -9,23 +9,83 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { AppData, CalendarEvent, EventPrediction, ISODate, PredictionSource } from "./types";
+import type {
+  Adjustments,
+  AppData,
+  CalendarEvent,
+  EventPrediction,
+  FixedExpense,
+  ISODate,
+  MonthKey,
+  MonthlyGoals,
+  PredictionSource,
+  Transaction,
+} from "./types";
 import { createMockData } from "./mock-data";
 import { todayISO } from "./date";
 
 const STORAGE_KEY = "calendar-ai:data:v1";
+const FIXED_EXPENSES_KEY = "planny:fixed-expenses:v1";
+const MONTHLY_GOALS_KEY = "planny:monthly-goals:v1";
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type NewTransactionInput = Omit<Transaction, "id">;
+export type UpdateTransactionPatch = Partial<Omit<Transaction, "id">>;
+export type UpdateEventPatch = Partial<Omit<CalendarEvent, "id">>;
+export type NewFixedExpenseInput = Omit<FixedExpense, "id">;
+export type UpdateFixedExpensePatch = Partial<Omit<FixedExpense, "id">>;
+
+export interface AuthUser {
+  email: string;
+  userName: string;
+  budget: number;
+}
+
+export interface AuthActionResult {
+  ok: boolean;
+  error?: string;
+}
+
+export interface AuthState {
+  serverConfigured: boolean;
+  authenticated: boolean;
+  loading: boolean;
+  user: AuthUser | null;
+  syncError: string | null;
+  login: (email: string, password: string, uploadLocal: boolean) => Promise<AuthActionResult>;
+  signup: (email: string, password: string, userName: string | undefined, uploadLocal: boolean) => Promise<AuthActionResult>;
+  logout: () => Promise<void>;
+  uploadLocalDataToServer: () => Promise<AuthActionResult>;
+  pullFromServer: () => Promise<AuthActionResult>;
+}
 
 interface AppDataContextValue {
   data: AppData;
   today: ISODate;
+  fixedExpenses: FixedExpense[];
+  savedGoals: MonthlyGoals;
+  auth: AuthState;
   addEvent: (prediction: EventPrediction, source: PredictionSource) => CalendarEvent;
+  updateEvent: (id: string, patch: UpdateEventPatch) => void;
   removeEvent: (id: string) => void;
+  addTransaction: (input: NewTransactionInput) => Transaction;
+  updateTransaction: (id: string, patch: UpdateTransactionPatch) => void;
+  removeTransaction: (id: string) => void;
+  importTransactions: (inputs: NewTransactionInput[]) => number;
+  replaceAppData: (next: AppData) => void;
   setBudget: (budget: number) => void;
   setUserName: (name: string) => void;
+  addFixedExpense: (input: NewFixedExpenseInput) => FixedExpense;
+  updateFixedExpense: (id: string, patch: UpdateFixedExpensePatch) => void;
+  removeFixedExpense: (id: string) => void;
+  replaceFixedExpenses: (items: FixedExpense[]) => void;
+  saveMonthGoal: (month: MonthKey, adjustments: Adjustments) => void;
+  clearMonthGoal: (month: MonthKey) => void;
   /** 저장된 데이터를 지우고 샘플 데이터로 다시 시작 */
   resetToMock: () => void;
 }
@@ -40,6 +100,71 @@ function loadData(today: ISODate): AppData {
     // 저장소를 못 쓰는 환경(시크릿 모드 등)이면 샘플 데이터로 시작
   }
   return createMockData(today);
+}
+
+function loadFixedExpenses(): FixedExpense[] {
+  try {
+    const raw = localStorage.getItem(FIXED_EXPENSES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as FixedExpense[];
+    }
+  } catch {
+    // 무시
+  }
+  return [];
+}
+
+function loadMonthlyGoals(): MonthlyGoals {
+  try {
+    const raw = localStorage.getItem(MONTHLY_GOALS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") return parsed as MonthlyGoals;
+    }
+  } catch {
+    // 무시
+  }
+  return {};
+}
+
+async function readErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const json = (await res.json()) as {
+      detail?: string;
+      errors?: { field?: string; message?: string }[];
+    };
+    if (json.errors && json.errors.length > 0 && json.errors[0].message) {
+      return json.errors[0].message;
+    }
+    if (json.detail) return json.detail;
+  } catch {
+    // 무시
+  }
+  return fallback;
+}
+
+function toEventBody(event: Omit<CalendarEvent, "id">) {
+  return {
+    title: event.title,
+    startDate: event.startDate,
+    endDate: event.endDate,
+    eventType: event.eventType,
+    location: event.location,
+    people: event.people ?? [],
+    prediction: event.prediction,
+    source: event.source,
+  };
+}
+
+function toTransactionBody(tx: Omit<Transaction, "id">) {
+  return {
+    date: tx.date,
+    amount: tx.amount,
+    category: tx.category,
+    merchant: tx.merchant,
+    eventId: tx.eventId && UUID_PATTERN.test(tx.eventId) ? tx.eventId : null,
+  };
 }
 
 const noopSubscribe = () => () => {};
@@ -66,6 +191,24 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 function ClientAppDataProvider({ children }: { children: ReactNode }) {
   const [today] = useState(() => todayISO());
   const [data, setData] = useState<AppData>(() => loadData(today));
+  const [fixedExpenses, setFixedExpenses] = useState<FixedExpense[]>(() => loadFixedExpenses());
+  const [savedGoals, setSavedGoals] = useState<MonthlyGoals>(() => loadMonthlyGoals());
+
+  const [serverConfigured, setServerConfigured] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const dataRef = useRef(data);
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+  const authRef = useRef(authenticated);
+  useEffect(() => {
+    authRef.current = authenticated;
+  }, [authenticated]);
+  const profileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     try {
@@ -75,9 +218,192 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     }
   }, [data]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(FIXED_EXPENSES_KEY, JSON.stringify(fixedExpenses));
+    } catch {
+      // 무시
+    }
+  }, [fixedExpenses]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MONTHLY_GOALS_KEY, JSON.stringify(savedGoals));
+    } catch {
+      // 무시
+    }
+  }, [savedGoals]);
+
+  const pullFromServer = useCallback(async (): Promise<AuthActionResult> => {
+    try {
+      const res = await fetch("/api/app-data", { cache: "no-store" });
+      if (!res.ok) {
+        const msg = await readErrorMessage(res, "서버 데이터를 불러오지 못했어요.");
+        setSyncError(msg);
+        return { ok: false, error: msg };
+      }
+      const serverData = (await res.json()) as AppData;
+      setData(serverData);
+      setSyncError(null);
+      return { ok: true };
+    } catch {
+      const msg = "서버와 연결하지 못했어요.";
+      setSyncError(msg);
+      return { ok: false, error: msg };
+    }
+  }, []);
+
+  const uploadAppData = useCallback(async (payload: AppData): Promise<AuthActionResult> => {
+    try {
+      const res = await fetch("/api/app-data", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const msg = await readErrorMessage(res, "서버에 데이터를 올리지 못했어요.");
+        setSyncError(msg);
+        return { ok: false, error: msg };
+      }
+      const synced = (await res.json()) as AppData;
+      setData(synced);
+      setSyncError(null);
+      return { ok: true };
+    } catch {
+      const msg = "서버와 연결하지 못했어요.";
+      setSyncError(msg);
+      return { ok: false, error: msg };
+    }
+  }, []);
+
+  const uploadLocalDataToServer = useCallback(async (): Promise<AuthActionResult> => {
+    return uploadAppData(dataRef.current);
+  }, [uploadAppData]);
+
+  // 앱 시작 시 서버 세션 확인 → 로그인 상태면 서버 데이터 불러오기
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((res) =>
+        res.ok
+          ? (res.json() as Promise<{ serverConfigured: boolean; authenticated: boolean; user: AuthUser | null }>)
+          : null,
+      )
+      .then(async (session) => {
+        if (!active || !session) return;
+        setServerConfigured(session.serverConfigured);
+        setAuthenticated(session.authenticated);
+        setUser(session.user);
+        if (session.authenticated) {
+          await pullFromServer();
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pullFromServer]);
+
+  const login = useCallback(
+    async (email: string, password: string, uploadLocal: boolean): Promise<AuthActionResult> => {
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        if (!res.ok) {
+          return { ok: false, error: await readErrorMessage(res, "로그인에 실패했어요.") };
+        }
+        const payload = (await res.json()) as { authenticated: boolean; user: AuthUser | null };
+        setAuthenticated(true);
+        setUser(payload.user);
+        setSyncError(null);
+        if (uploadLocal) {
+          await uploadAppData(dataRef.current);
+        } else {
+          await pullFromServer();
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, error: "서버에 연결할 수 없어요." };
+      }
+    },
+    [pullFromServer, uploadAppData],
+  );
+
+  const signup = useCallback(
+    async (
+      email: string,
+      password: string,
+      userName: string | undefined,
+      uploadLocal: boolean,
+    ): Promise<AuthActionResult> => {
+      try {
+        const res = await fetch("/api/auth/signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password, userName: userName?.trim() || null }),
+        });
+        if (!res.ok) {
+          return { ok: false, error: await readErrorMessage(res, "회원가입에 실패했어요.") };
+        }
+        const payload = (await res.json()) as { authenticated: boolean; user: AuthUser | null };
+        setAuthenticated(true);
+        setUser(payload.user);
+        setSyncError(null);
+        if (uploadLocal) {
+          await uploadAppData({
+            ...dataRef.current,
+            userName: userName?.trim() || dataRef.current.userName,
+          });
+        } else {
+          await pullFromServer();
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, error: "서버에 연결할 수 없어요." };
+      }
+    },
+    [pullFromServer, uploadAppData],
+  );
+
+  const logout = useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    setAuthenticated(false);
+    setUser(null);
+    setSyncError(null);
+  }, []);
+
+  const syncProfile = useCallback((patch: { userName?: string; budget?: number }) => {
+    if (!authRef.current) return;
+    if (profileTimerRef.current) clearTimeout(profileTimerRef.current);
+    profileTimerRef.current = setTimeout(() => {
+      fetch("/api/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      })
+        .then(async (res) => {
+          if (res.ok) {
+            const updated = (await res.json()) as AuthUser;
+            setUser(updated);
+            setSyncError(null);
+          } else {
+            setSyncError(await readErrorMessage(res, "프로필 저장에 실패했어요."));
+          }
+        })
+        .catch(() => setSyncError("서버와 동기화하지 못했어요."));
+    }, 350);
+  }, []);
+
   const addEvent = useCallback((prediction: EventPrediction, source: PredictionSource) => {
+    const tempId = `evt_${crypto.randomUUID().slice(0, 8)}`;
     const event: CalendarEvent = {
-      id: `evt_${crypto.randomUUID().slice(0, 8)}`,
+      id: tempId,
       title: prediction.title,
       startDate: prediction.startDate,
       endDate: prediction.endDate,
@@ -88,8 +414,64 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       source,
     };
     setData((prev) => ({ ...prev, events: [...prev.events, event] }));
+
+    if (authRef.current) {
+      fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(toEventBody(event)),
+      })
+        .then(async (res) => {
+          if (!res.ok) {
+            setSyncError(await readErrorMessage(res, "일정을 서버에 저장하지 못했어요."));
+            return;
+          }
+          const created = (await res.json()) as CalendarEvent;
+          setData((prev) => ({
+            ...prev,
+            events: prev.events.map((e) => (e.id === tempId ? created : e)),
+            transactions: prev.transactions.map((t) => (t.eventId === tempId ? { ...t, eventId: created.id } : t)),
+          }));
+          setSyncError(null);
+        })
+        .catch(() => setSyncError("일정을 서버에 저장하지 못했어요."));
+    }
+
     return event;
   }, []);
+
+  const updateEvent = useCallback(
+    (id: string, patch: UpdateEventPatch) => {
+      let updatedEvent: CalendarEvent | null = null;
+      setData((prev) => {
+        const events = prev.events.map((e) => {
+          if (e.id !== id) return e;
+          updatedEvent = { ...e, ...patch };
+          return updatedEvent;
+        });
+        return { ...prev, events };
+      });
+
+      if (authRef.current && updatedEvent) {
+        const target = updatedEvent as CalendarEvent;
+        if (UUID_PATTERN.test(id)) {
+          fetch(`/api/events/${encodeURIComponent(id)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(toEventBody(target)),
+          })
+            .then(async (res) => {
+              if (!res.ok) setSyncError(await readErrorMessage(res, "일정 수정이 서버에 반영되지 않았어요."));
+              else setSyncError(null);
+            })
+            .catch(() => setSyncError("일정 수정이 서버에 반영되지 않았어요."));
+        } else {
+          void uploadAppData({ ...dataRef.current, events: dataRef.current.events.map((e) => (e.id === id ? target : e)) });
+        }
+      }
+    },
+    [uploadAppData],
+  );
 
   const removeEvent = useCallback((id: string) => {
     setData((prev) => ({
@@ -97,15 +479,277 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       events: prev.events.filter((e) => e.id !== id),
       transactions: prev.transactions.map((t) => (t.eventId === id ? { ...t, eventId: undefined } : t)),
     }));
+
+    if (authRef.current && UUID_PATTERN.test(id)) {
+      fetch(`/api/events/${encodeURIComponent(id)}`, { method: "DELETE" })
+        .then(async (res) => {
+          if (!res.ok && res.status !== 404) {
+            setSyncError(await readErrorMessage(res, "일정 삭제가 서버에 반영되지 않았어요."));
+          } else {
+            setSyncError(null);
+          }
+        })
+        .catch(() => setSyncError("일정 삭제가 서버에 반영되지 않았어요."));
+    }
   }, []);
 
-  const setBudget = useCallback((budget: number) => setData((prev) => ({ ...prev, budget })), []);
-  const setUserName = useCallback((userName: string) => setData((prev) => ({ ...prev, userName })), []);
-  const resetToMock = useCallback(() => setData(createMockData(today)), [today]);
+  const addTransaction = useCallback((input: NewTransactionInput) => {
+    const tempId = `tx_${crypto.randomUUID().slice(0, 8)}`;
+    const tx: Transaction = {
+      id: tempId,
+      ...input,
+    };
+    setData((prev) => ({ ...prev, transactions: [...prev.transactions, tx] }));
+
+    if (authRef.current) {
+      fetch("/api/transactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(toTransactionBody(input)),
+      })
+        .then(async (res) => {
+          if (!res.ok) {
+            setSyncError(await readErrorMessage(res, "지출을 서버에 저장하지 못했어요."));
+            return;
+          }
+          const created = (await res.json()) as Transaction;
+          setData((prev) => ({
+            ...prev,
+            transactions: prev.transactions.map((t) => (t.id === tempId ? created : t)),
+          }));
+          setSyncError(null);
+        })
+        .catch(() => setSyncError("지출을 서버에 저장하지 못했어요."));
+    }
+
+    return tx;
+  }, []);
+
+  const updateTransaction = useCallback(
+    (id: string, patch: UpdateTransactionPatch) => {
+      let updatedTx: Transaction | null = null;
+      setData((prev) => {
+        const transactions = prev.transactions.map((t) => {
+          if (t.id !== id) return t;
+          updatedTx = { ...t, ...patch };
+          return updatedTx;
+        });
+        return { ...prev, transactions };
+      });
+
+      if (authRef.current && updatedTx) {
+        const target = updatedTx as Transaction;
+        if (UUID_PATTERN.test(id)) {
+          fetch(`/api/transactions/${encodeURIComponent(id)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(toTransactionBody(target)),
+          })
+            .then(async (res) => {
+              if (!res.ok) setSyncError(await readErrorMessage(res, "지출 수정이 서버에 반영되지 않았어요."));
+              else setSyncError(null);
+            })
+            .catch(() => setSyncError("지출 수정이 서버에 반영되지 않았어요."));
+        } else {
+          void uploadAppData({
+            ...dataRef.current,
+            transactions: dataRef.current.transactions.map((t) => (t.id === id ? target : t)),
+          });
+        }
+      }
+    },
+    [uploadAppData],
+  );
+
+  const removeTransaction = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      transactions: prev.transactions.filter((t) => t.id !== id),
+    }));
+
+    if (authRef.current && UUID_PATTERN.test(id)) {
+      fetch(`/api/transactions/${encodeURIComponent(id)}`, { method: "DELETE" })
+        .then(async (res) => {
+          if (!res.ok && res.status !== 404) {
+            setSyncError(await readErrorMessage(res, "지출 삭제가 서버에 반영되지 않았어요."));
+          } else {
+            setSyncError(null);
+          }
+        })
+        .catch(() => setSyncError("지출 삭제가 서버에 반영되지 않았어요."));
+    }
+  }, []);
+
+  const importTransactions = useCallback(
+    (inputs: NewTransactionInput[]) => {
+      const created: Transaction[] = inputs.map((input) => ({
+        id: `tx_${crypto.randomUUID().slice(0, 8)}`,
+        ...input,
+      }));
+      if (created.length === 0) return 0;
+      const next: AppData = { ...dataRef.current, transactions: [...dataRef.current.transactions, ...created] };
+      setData(next);
+      if (authRef.current) {
+        void uploadAppData(next);
+      }
+      return created.length;
+    },
+    [uploadAppData],
+  );
+
+  const replaceAppData = useCallback(
+    (next: AppData) => {
+      setData(next);
+      if (authRef.current) {
+        void uploadAppData(next);
+      }
+    },
+    [uploadAppData],
+  );
+
+  const setBudget = useCallback(
+    (budget: number) => {
+      setData((prev) => ({ ...prev, budget }));
+      syncProfile({ budget });
+    },
+    [syncProfile],
+  );
+
+  const setUserName = useCallback(
+    (userName: string) => {
+      setData((prev) => ({ ...prev, userName }));
+      syncProfile({ userName });
+    },
+    [syncProfile],
+  );
+
+  const addFixedExpense = useCallback((input: NewFixedExpenseInput) => {
+    const item: FixedExpense = { id: `fix_${crypto.randomUUID().slice(0, 8)}`, ...input };
+    setFixedExpenses((prev) => [...prev, item]);
+    return item;
+  }, []);
+
+  const updateFixedExpense = useCallback((id: string, patch: UpdateFixedExpensePatch) => {
+    setFixedExpenses((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  }, []);
+
+  const removeFixedExpense = useCallback((id: string) => {
+    setFixedExpenses((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const replaceFixedExpenses = useCallback((items: FixedExpense[]) => setFixedExpenses(items), []);
+
+  const saveMonthGoal = useCallback((month: MonthKey, adjustments: Adjustments) => {
+    const cleaned: Adjustments = {};
+    for (const [cat, ratio] of Object.entries(adjustments)) {
+      if (typeof ratio === "number" && ratio > 0) {
+        cleaned[cat as keyof Adjustments] = ratio;
+      }
+    }
+    setSavedGoals((prev) => {
+      if (Object.keys(cleaned).length === 0) {
+        const rest = { ...prev };
+        delete rest[month];
+        return rest;
+      }
+      return { ...prev, [month]: cleaned };
+    });
+  }, []);
+
+  const clearMonthGoal = useCallback((month: MonthKey) => {
+    setSavedGoals((prev) => {
+      const rest = { ...prev };
+      delete rest[month];
+      return rest;
+    });
+  }, []);
+
+  const resetToMock = useCallback(() => {
+    const next = createMockData(today);
+    setData(next);
+    setFixedExpenses([]);
+    setSavedGoals({});
+    if (authRef.current) {
+      void uploadAppData(next);
+    }
+  }, [today, uploadAppData]);
+
+  const auth = useMemo<AuthState>(
+    () => ({
+      serverConfigured,
+      authenticated,
+      loading: authLoading,
+      user,
+      syncError,
+      login,
+      signup,
+      logout,
+      uploadLocalDataToServer,
+      pullFromServer,
+    }),
+    [
+      serverConfigured,
+      authenticated,
+      authLoading,
+      user,
+      syncError,
+      login,
+      signup,
+      logout,
+      uploadLocalDataToServer,
+      pullFromServer,
+    ],
+  );
 
   const value = useMemo(
-    () => ({ data, today, addEvent, removeEvent, setBudget, setUserName, resetToMock }),
-    [data, today, addEvent, removeEvent, setBudget, setUserName, resetToMock],
+    () => ({
+      data,
+      today,
+      fixedExpenses,
+      savedGoals,
+      auth,
+      addEvent,
+      updateEvent,
+      removeEvent,
+      addTransaction,
+      updateTransaction,
+      removeTransaction,
+      importTransactions,
+      replaceAppData,
+      setBudget,
+      setUserName,
+      addFixedExpense,
+      updateFixedExpense,
+      removeFixedExpense,
+      replaceFixedExpenses,
+      saveMonthGoal,
+      clearMonthGoal,
+      resetToMock,
+    }),
+    [
+      data,
+      today,
+      fixedExpenses,
+      savedGoals,
+      auth,
+      addEvent,
+      updateEvent,
+      removeEvent,
+      addTransaction,
+      updateTransaction,
+      removeTransaction,
+      importTransactions,
+      replaceAppData,
+      setBudget,
+      setUserName,
+      addFixedExpense,
+      updateFixedExpense,
+      removeFixedExpense,
+      replaceFixedExpenses,
+      saveMonthGoal,
+      clearMonthGoal,
+      resetToMock,
+    ],
   );
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
