@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useAppData } from "@/lib/store";
-import { buildInsights, buildMonthComparison } from "@/lib/insights";
+import { buildInsights, buildMonthComparison, buildPredictionAccuracy } from "@/lib/insights";
 import { Card } from "@/components/ui/Card";
 import { SummaryCard } from "./SummaryCard";
 import { CategoryBreakdown } from "./CategoryBreakdown";
@@ -10,6 +10,7 @@ import { WeekdayPattern } from "./WeekdayPattern";
 import { TopPlaces } from "./TopPlaces";
 import { EventTypeAverages } from "./EventTypeAverages";
 import { MonthCompareCard } from "./MonthCompareCard";
+import { AccuracyCard } from "./AccuracyCard";
 
 type PeriodMode = 30 | 90 | "compare";
 
@@ -26,6 +27,7 @@ export function InsightsView() {
   const days = mode === 90 ? 90 : 30;
   const report = useMemo(() => buildInsights(data, today, days), [data, today, days]);
   const comparison = useMemo(() => buildMonthComparison(data, today), [data, today]);
+  const accuracy = useMemo(() => buildPredictionAccuracy(data, today), [data, today]);
 
   return (
     <div className="space-y-4 px-5">
@@ -57,6 +59,7 @@ export function InsightsView() {
         ) : (
           <>
             <MonthCompareCard comparison={comparison} />
+            <AccuracyCard report={accuracy} />
             <EventTypeAverages report={report} />
           </>
         )
@@ -70,6 +73,7 @@ export function InsightsView() {
           <CategoryBreakdown report={report} />
           <WeekdayPattern report={report} />
           <TopPlaces report={report} />
+          <AccuracyCard report={accuracy} />
           <EventTypeAverages report={report} />
         </>
       )}

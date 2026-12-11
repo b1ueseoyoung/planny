@@ -3,6 +3,7 @@
 import type { AppData, Category, EventType, ISODate, Transaction } from "./types";
 import { CATEGORY_LABEL } from "./categories";
 import { addDays, addMonths, dayOfWeek, daysInMonth, monthKey, parseISODate } from "./date";
+import { predictionTotal } from "./forecast";
 import { formatCompact } from "./format";
 import { josa } from "./korean";
 
@@ -212,4 +213,70 @@ function buildHighlights(
   }
 
   return lines;
+}
+
+export interface PredictionAccuracyEntry {
+  eventId: string;
+  title: string;
+  startDate: ISODate;
+  predicted: number;
+  actual: number;
+  /** actual - predicted (양수면 예상보다 더 씀, 음수면 덜 씀) */
+  diff: number;
+  /** 0~100 (100에 가까울수록 정확) */
+  accuracyPercent: number;
+}
+
+export interface PredictionAccuracyReport {
+  count: number;
+  /** 평균 예측 정확도 (0~100, 비교 대상이 없으면 null) */
+  averageAccuracy: number | null;
+  totalPredicted: number;
+  totalActual: number;
+  entries: PredictionAccuracyEntry[];
+}
+
+/** 예측과 실제 지출이 모두 있는 일정들을 모아 예측 정확도를 계산한다 */
+export function buildPredictionAccuracy(data: AppData, today: ISODate): PredictionAccuracyReport {
+  const actualByEvent = new Map<string, number>();
+  for (const t of data.transactions) {
+    if (t.eventId && t.date <= today) {
+      actualByEvent.set(t.eventId, (actualByEvent.get(t.eventId) ?? 0) + t.amount);
+    }
+  }
+
+  const entries: PredictionAccuracyEntry[] = [];
+  for (const e of data.events) {
+    if (!e.prediction) continue;
+    const actual = actualByEvent.get(e.id) ?? 0;
+    const predicted = predictionTotal(e.prediction);
+    if (actual <= 0 || predicted <= 0) continue;
+    const diff = actual - predicted;
+    const accuracyPercent = Math.max(0, Math.round((1 - Math.abs(diff) / Math.max(actual, predicted)) * 100));
+    entries.push({
+      eventId: e.id,
+      title: e.title,
+      startDate: e.startDate,
+      predicted,
+      actual,
+      diff,
+      accuracyPercent,
+    });
+  }
+
+  entries.sort((a, b) => b.startDate.localeCompare(a.startDate));
+  const totalPredicted = entries.reduce((sum, e) => sum + e.predicted, 0);
+  const totalActual = entries.reduce((sum, e) => sum + e.actual, 0);
+  const averageAccuracy =
+    entries.length > 0
+      ? Math.round(entries.reduce((sum, e) => sum + e.accuracyPercent, 0) / entries.length)
+      : null;
+
+  return {
+    count: entries.length,
+    averageAccuracy,
+    totalPredicted,
+    totalActual,
+    entries,
+  };
 }
