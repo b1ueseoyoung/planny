@@ -6,11 +6,12 @@ import type {
   CalendarEvent,
   Category,
   EventPrediction,
+  FixedExpense,
   ISODate,
   MonthForecast,
   MonthKey,
 } from "./types";
-import { addDays, daysInMonth, diffDays, monthEnd, monthKey } from "./date";
+import { addDays, addMonths, daysInMonth, diffDays, monthEnd, monthKey } from "./date";
 
 /** 평소 생활비 평균을 낼 때 보는 기간 (일) */
 export const ROUTINE_WINDOW_DAYS = 60;
@@ -22,6 +23,8 @@ export interface ForecastOptions {
   adjustments?: Adjustments;
   /** 아직 저장하지 않은 예측을 포함해서 계산 (추가 전/후 비교용) */
   extraEvent?: EventPrediction | null;
+  /** 등록된 고정 지출 (결제일 기준으로 정확히 반영) */
+  fixedExpenses?: FixedExpense[];
 }
 
 /** 예측 항목 금액 합계 */
@@ -49,19 +52,73 @@ export function budgetStatus(balance: number, budget: number): BudgetStatus {
   return "safe";
 }
 
+function normalizeTitle(text: string): string {
+  return text.trim().toLowerCase().replace(/\s+/g, "");
+}
+
+/** 특정 달의 고정 지출 결제일 (말일이 짧은 달은 그 달 말일로 맞춤) */
+export function fixedExpenseDateInMonth(billingDay: number, month: MonthKey): ISODate {
+  const clamped = Math.min(Math.max(1, Math.trunc(billingDay)), daysInMonth(month));
+  return `${month}-${String(clamped).padStart(2, "0")}`;
+}
+
+/** 특정 날짜에 이미 해당 고정 지출이 실제 거래로 기록됐는지 확인 */
+function isFixedExpensePaidInMonth(data: AppData, expense: FixedExpense, month: MonthKey, today: ISODate): boolean {
+  const key = normalizeTitle(expense.title);
+  return data.transactions.some(
+    (t) =>
+      monthKey(t.date) === month &&
+      t.date <= today &&
+      (normalizeTitle(t.merchant) === key || (t.category === expense.category && t.amount === expense.amount)),
+  );
+}
+
+/** 기간 [from, to] 안에 결제일이 들어오는 활성 고정 지출 목록 */
+export function fixedExpensesInRange(
+  fixedExpenses: FixedExpense[],
+  from: ISODate,
+  to: ISODate,
+): { date: ISODate; expense: FixedExpense }[] {
+  const active = fixedExpenses.filter((f) => f.active && f.amount > 0);
+  if (active.length === 0 || from > to) return [];
+
+  const result: { date: ISODate; expense: FixedExpense }[] = [];
+  let cursor = monthKey(from);
+  const lastMonth = monthKey(to);
+  while (cursor <= lastMonth) {
+    for (const expense of active) {
+      const date = fixedExpenseDateInMonth(expense.billingDay, cursor);
+      if (date >= from && date <= to) result.push({ date, expense });
+    }
+    if (cursor === lastMonth) break;
+    cursor = addMonths(cursor, 1);
+  }
+  return result;
+}
+
 /**
  * 일정을 뺀 평소 생활비의 카테고리별 하루 평균 (최근 60일).
  * 기록이 60일보다 짧으면 실제 기록 기간으로 나눈다.
- * TODO: 정기결제(통신비 등)는 평균 대신 결제일 기준으로 따로 잡기
+ * 등록된 고정 지출과 겹치는 거래는 평균에서 제외해 이중 계산을 막는다.
  */
-export function routineDailyAverage(data: AppData, today: ISODate): Partial<Record<Category, number>> {
+export function routineDailyAverage(
+  data: AppData,
+  today: ISODate,
+  fixedExpenses: FixedExpense[] = [],
+): Partial<Record<Category, number>> {
+  const activeFixed = fixedExpenses.filter((f) => f.active && f.amount > 0);
+  const fixedTitles = new Set(activeFixed.map((f) => normalizeTitle(f.title)));
+  const hasFixedSubscription = activeFixed.some((f) => f.category === "subscription");
+
   const from = addDays(today, -(ROUTINE_WINDOW_DAYS - 1));
   const sums: Partial<Record<Category, number>> = {};
   let earliest: ISODate | null = null;
   for (const t of data.transactions) {
     if (t.eventId || t.date < from || t.date > today) continue;
-    sums[t.category] = (sums[t.category] ?? 0) + t.amount;
     if (!earliest || t.date < earliest) earliest = t.date;
+    if (fixedTitles.has(normalizeTitle(t.merchant))) continue;
+    if (hasFixedSubscription && t.category === "subscription") continue;
+    sums[t.category] = (sums[t.category] ?? 0) + t.amount;
   }
   if (!earliest) return {};
   const days = diffDays(today, earliest) + 1;
@@ -80,8 +137,17 @@ export function isUpcoming(data: AppData, event: CalendarEvent, today: ISODate):
 }
 
 /** 평소 생활비 하루 평균 (카테고리 합) */
-export function routineDailyTotal(data: AppData, today: ISODate): number {
-  return Object.values(routineDailyAverage(data, today)).reduce((sum, perDay) => sum + (perDay ?? 0), 0);
+export function routineDailyTotal(data: AppData, today: ISODate, fixedExpenses: FixedExpense[] = []): number {
+  return Object.values(routineDailyAverage(data, today, fixedExpenses)).reduce((sum, perDay) => sum + (perDay ?? 0), 0);
+}
+
+/** 거래가 기록된 가장 이른 날짜 (기록이 없으면 null) */
+export function earliestTransactionDate(data: AppData): ISODate | null {
+  let earliest: ISODate | null = null;
+  for (const t of data.transactions) {
+    if (!earliest || t.date < earliest) earliest = t.date;
+  }
+  return earliest;
 }
 
 /** 하루치 돈: 오늘까지는 실제로 쓴 돈, 내일부터는 예상 금액 */
@@ -93,40 +159,78 @@ export interface DaySpend {
   actualAmount: number;
   /** 이 날에 걸친 일정 */
   events: CalendarEvent[];
+  /** 이 날이 소비 기록이 시작된 이후인지 (지난 날 중 기록 시작 전은 '무지출'이 아니라 '기록 없음') */
+  hasRecord: boolean;
 }
 
 /**
  * 날짜별 돈 (캘린더 점, 주간 합계, 누적 그래프용).
- * 오늘은 실제 지출 + 아직 거래가 없는 오늘 일정, 내일부터는 평소 생활비 + 그날 시작하는 일정 비용이다.
+ * 오늘은 실제 지출 + 아직 거래가 없는 오늘 일정·고정 지출, 내일부터는 평소 생활비 + 그날 시작하는 일정·고정 지출이다.
  * 여러 날 일정은 월말 예측과 맞추려고 비용을 시작일에 전부 잡는다.
  */
-export function dailySpend(data: AppData, from: ISODate, to: ISODate, today: ISODate): DaySpend[] {
-  const routine = routineDailyTotal(data, today);
+export function dailySpend(
+  data: AppData,
+  from: ISODate,
+  to: ISODate,
+  today: ISODate,
+  fixedExpenses: FixedExpense[] = [],
+  adjustments: Adjustments = {},
+): DaySpend[] {
+  const dailyByCat = routineDailyAverage(data, today, fixedExpenses);
+  let routine = 0;
+  for (const [cat, perDay] of Object.entries(dailyByCat) as [Category, number][]) {
+    const ratio = Math.min(Math.max(adjustments[cat] ?? 0, 0), 1);
+    routine += perDay * (1 - ratio);
+  }
+
+  const earliest = earliestTransactionDate(data);
   const actual: Record<ISODate, number> = {};
   for (const t of data.transactions) {
     if (t.date < from || t.date > to) continue;
     actual[t.date] = (actual[t.date] ?? 0) + t.amount;
   }
 
+  const fixedByDate = new Map<ISODate, number>();
+  for (const { date, expense } of fixedExpensesInRange(fixedExpenses, from, to)) {
+    if (date < today) continue;
+    if (date === today && isFixedExpensePaidInMonth(data, expense, monthKey(date), today)) continue;
+    fixedByDate.set(date, (fixedByDate.get(date) ?? 0) + expense.amount);
+  }
+
+  const totalDays = diffDays(to, from) + 1;
+  if (totalDays <= 0) return [];
+
   const days: DaySpend[] = [];
-  for (let date = from; date <= to; date = addDays(date, 1)) {
+  for (let i = 0; i < totalDays; i++) {
+    const date = addDays(from, i);
     const events = data.events.filter((e) => e.startDate <= date && date <= e.endDate);
     const eventsCost = events
       .filter((e) => e.startDate === date && e.prediction && isUpcoming(data, e, today))
       .reduce((sum, e) => sum + predictionTotal(e.prediction!), 0);
+    const fixedCost = fixedByDate.get(date) ?? 0;
     const actualAmount = date <= today ? actual[date] ?? 0 : 0;
+    const hasRecord = date >= today || (earliest !== null && date >= earliest);
     if (date < today) {
-      days.push({ date, amount: actualAmount, actualAmount, kind: "actual", events });
+      days.push({ date, amount: actualAmount, actualAmount, kind: "actual", events, hasRecord });
     } else if (date === today) {
+      const pending = eventsCost + fixedCost;
       days.push({
         date,
-        amount: actualAmount + eventsCost,
+        amount: actualAmount + pending,
         actualAmount,
-        kind: eventsCost > 0 ? "predicted" : "actual",
+        kind: pending > 0 ? "predicted" : "actual",
         events,
+        hasRecord,
       });
     } else {
-      days.push({ date, amount: Math.round(routine + eventsCost), actualAmount, kind: "predicted", events });
+      days.push({
+        date,
+        amount: Math.round(routine + eventsCost + fixedCost),
+        actualAmount,
+        kind: "predicted",
+        events,
+        hasRecord,
+      });
     }
   }
   return days;
@@ -135,9 +239,8 @@ export function dailySpend(data: AppData, from: ISODate, to: ISODate, today: ISO
 /**
  * 한 달 예산 예측
  * - 지난 달: 실제로 쓴 돈만
- * - 이번 달: 오늘까지 쓴 돈 + 남은 날의 평소 생활비 + 남은 일정 예상 비용
- * - 다음 달 이후: 한 달 치 평소 생활비 + 그 달 일정 예상 비용
- * TODO: 일정이 있는 날은 평소 생활비가 덜 나가는 점 반영하기
+ * - 이번 달: 오늘까지 쓴 돈 + 남은 날의 평소 생활비 + 남은 고정 지출 + 남은 일정 예상 비용
+ * - 다음 달 이후: 한 달 치 평소 생활비 + 한 달 고정 지출 + 그 달 일정 예상 비용
  */
 export function computeMonthForecast(
   data: AppData,
@@ -145,7 +248,7 @@ export function computeMonthForecast(
   today: ISODate,
   options: ForecastOptions = {},
 ): MonthForecast {
-  const { adjustments = {}, extraEvent = null } = options;
+  const { adjustments = {}, extraEvent = null, fixedExpenses = [] } = options;
   const currentMonth = monthKey(today);
   const phase = month < currentMonth ? "past" : month === currentMonth ? "current" : "future";
 
@@ -157,19 +260,30 @@ export function computeMonthForecast(
     }
   }
 
-  // 2) 남은 기간 평소 생활비
+  // 2) 남은 기간 평소 생활비 (변동 생활비만 조정 비율 적용)
   const remainingDays =
     phase === "current" ? diffDays(monthEnd(month), today) : phase === "future" ? daysInMonth(month) : 0;
   const routineByCategory: Partial<Record<Category, number>> = {};
   let routineProjected = 0;
   if (remainingDays > 0) {
-    const daily = routineDailyAverage(data, today);
+    const daily = routineDailyAverage(data, today, fixedExpenses);
     for (const [category, perDay] of Object.entries(daily) as [Category, number][]) {
       const base = Math.round(perDay * remainingDays);
       if (base <= 0) continue;
       routineByCategory[category] = base;
       const ratio = Math.min(Math.max(adjustments[category] ?? 0, 0), 1);
       routineProjected += Math.round(base * (1 - ratio));
+    }
+  }
+
+  // 2-b) 결제일 기준 남은 고정 지출 (조정 대상이 아님)
+  if (phase !== "past" && fixedExpenses.length > 0) {
+    const from = phase === "current" ? today : `${month}-01`;
+    const to = monthEnd(month);
+    for (const { date, expense } of fixedExpensesInRange(fixedExpenses, from, to)) {
+      if (date === today && isFixedExpensePaidInMonth(data, expense, month, today)) continue;
+      routineProjected += expense.amount;
+      routineByCategory[expense.category] = (routineByCategory[expense.category] ?? 0) + expense.amount;
     }
   }
 
