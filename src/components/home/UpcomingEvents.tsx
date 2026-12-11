@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   IconBriefcase,
   IconCalendar,
@@ -29,8 +30,8 @@ const EVENT_ICON: Record<EventType, TablerIcon> = {
 
 /** 30일 안에 나갈 돈: 일정(예상)과 정기결제를 가로로 넘기는 카드로 */
 export function UpcomingEvents() {
-  const { data, today } = useAppData();
-  const items = upcomingPayments(data, today, 30).slice(0, 8);
+  const { data, today, fixedExpenses } = useAppData();
+  const items = upcomingPayments(data, today, 30, fixedExpenses).slice(0, 8);
 
   if (items.length === 0) return null;
 
@@ -46,8 +47,8 @@ export function UpcomingEvents() {
         {items.map((p) => {
           const isSubscription = p.kind === "subscription";
           const Icon = isSubscription ? IconRepeat : EVENT_ICON[p.eventType ?? "other"];
-          return (
-            <li key={p.id} className="w-[136px] shrink-0 snap-start rounded-3xl bg-surface p-3.5 ring-1 ring-line">
+          const content = (
+            <>
               <div className="flex items-center justify-between">
                 <span
                   className={`grid size-9 place-items-center rounded-2xl ${
@@ -63,8 +64,19 @@ export function UpcomingEvents() {
               <p className="mt-3 line-clamp-2 min-h-10 text-sm font-semibold leading-5">{p.title}</p>
               <p className="mt-1 text-lg font-bold tabular-nums">{formatCompact(p.amount)}원</p>
               <p className="text-[11px] text-muted">
-                {formatDateKo(p.date, false)} {isSubscription ? "정기결제" : "일정 예상"}
+                {formatDateKo(p.date, false)} {isSubscription ? "고정 지출" : "일정 예상"}
               </p>
+            </>
+          );
+          return (
+            <li key={p.id} className="w-[136px] shrink-0 snap-start rounded-3xl bg-surface ring-1 ring-line">
+              {isSubscription ? (
+                <div className="p-3.5">{content}</div>
+              ) : (
+                <Link href={`/events/${p.id}`} className="block p-3.5 transition hover:brightness-105">
+                  {content}
+                </Link>
+              )}
             </li>
           );
         })}
