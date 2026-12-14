@@ -9,6 +9,7 @@ import { computeMonthForecast } from "@/lib/forecast";
 import { buildSuggestions } from "@/lib/suggestions";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge, statusMessage } from "@/components/ui/StatusBadge";
+import { EventBudgetWhatIf, eventBudgetCategories } from "./EventBudgetWhatIf";
 
 /** 이 일정을 추가하면 그 달 예상 잔액이 어떻게 바뀌는지 */
 export function BudgetImpactCard({ prediction }: { prediction: EventPrediction }) {
@@ -19,6 +20,7 @@ export function BudgetImpactCard({ prediction }: { prediction: EventPrediction }
   const suggestions = buildSuggestions(after).slice(0, 3);
   // 예산 예측(computeMonthForecast)은 오늘부터의 일정만 더한다. 지난 날짜면 추가 전후가 같아서 이유를 알려준다.
   const isPast = prediction.startDate < today;
+  const categories = eventBudgetCategories(after);
 
   return (
     <Card>
@@ -35,7 +37,11 @@ export function BudgetImpactCard({ prediction }: { prediction: EventPrediction }
           <p className="text-2xl font-bold tabular-nums">{formatSignedWon(after.projectedBalance)}</p>
         </div>
       </div>
-      <p className="mt-2 text-sm text-ink-2">{statusMessage(after.status, after.projectedBalance)}</p>
+      <p className="mt-2 text-sm text-ink-2">
+        {after.status === "over"
+          ? `예산을 ${formatWon(-after.projectedBalance)} 초과할 것 같아요`
+          : statusMessage(after.status, after.projectedBalance)}
+      </p>
       {isPast && (
         <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-surface-2 px-3 py-2 text-xs text-ink-2">
           <IconHistory size={14} className="mt-0.5 shrink-0 text-muted" aria-hidden />
@@ -43,19 +49,21 @@ export function BudgetImpactCard({ prediction }: { prediction: EventPrediction }
         </p>
       )}
 
-      {suggestions.length > 0 && (
-        <div className="mt-4 rounded-2xl bg-surface-2 p-3">
-          <p className="mb-1.5 text-xs font-semibold text-muted">이렇게 줄이면 맞출 수 있어요</p>
-          <ul className="space-y-1 text-sm">
-            {suggestions.map((s) => (
-              <li key={s.category} className="flex justify-between gap-2">
-                <span className="text-ink-2">{s.label}</span>
-                <span className="shrink-0 font-medium tabular-nums">-{formatWon(s.amount)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {!isPast && (categories.length > 0 ? (
+        <EventBudgetWhatIf
+          key={month}
+          data={data}
+          today={today}
+          prediction={prediction}
+          baseline={after}
+          suggestions={suggestions}
+          categories={categories}
+        />
+      ) : (
+        <p className="mt-4 rounded-xl bg-surface-2 px-3 py-2 text-xs text-ink-2">
+          이 달에는 조정해 볼 남은 생활비 예측이 없어요.
+        </p>
+      ))}
     </Card>
   );
 }

@@ -197,3 +197,12 @@ export function computeMonthForecast(
     routineByCategory,
   };
 }
+
+
+/** 잔액 개선분과 실제로 줄어드는 예산 초과액은 여유분이 생길 때 서로 다르다. */
+export function compareBudgetScenario(baseline: MonthForecast, adjusted: MonthForecast) {
+  return {
+    savings: adjusted.projectedBalance - baseline.projectedBalance,
+    overspendReduction: Math.max(0, -baseline.projectedBalance) - Math.max(0, -adjusted.projectedBalance),
+  };
+}

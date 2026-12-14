@@ -5,6 +5,19 @@ import { TIGHT_RATIO } from "./forecast";
 
 const roundTo100 = (n: number) => Math.round(n / 100) * 100;
 
+const ACTION_TIPS: Partial<Record<Category, string>> = {
+  delivery: "다음 배달 주문 한 번은 집에 있는 재료로 한 끼를 만들어 보세요.",
+  cafe: "다음 카페 방문 한 번은 집에서 커피나 차를 텀블러에 담아 가 보세요.",
+  shopping: "급하지 않은 물건은 장바구니에 넣어 두고 하루 뒤에도 필요한지 확인해 보세요.",
+  meal: "이번 주 외식 한 끼는 집에서 준비한 도시락으로 바꿔 보세요.",
+  culture: "다음 유료 전시 관람 한 번은 동네 무료 전시로 바꿔 보세요.",
+};
+
+export function budgetActionTip(category: Category, percent: number, forecast: MonthForecast): string | undefined {
+  if (percent <= 0 || (forecast.routineByCategory[category] ?? 0) <= 0) return;
+  return ACTION_TIPS[category];
+}
+
 /**
  * 줄일 여지가 큰(남은 기간 예상 금액이 큰) 카테고리부터 30%씩 줄이기를 제안하고,
  * 30%로는 다 못 메우면 50%로 올린다.
