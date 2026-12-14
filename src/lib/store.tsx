@@ -64,6 +64,7 @@ export interface AuthState {
   login: (email: string, password: string, uploadLocal: boolean) => Promise<AuthActionResult>;
   signup: (email: string, password: string, userName: string | undefined, uploadLocal: boolean) => Promise<AuthActionResult>;
   logout: () => Promise<void>;
+  deleteAccount: () => Promise<AuthActionResult>;
   uploadLocalDataToServer: () => Promise<AuthActionResult>;
   pullFromServer: () => Promise<AuthActionResult>;
 }
@@ -93,6 +94,12 @@ interface AppDataContextValue {
   updateFixedExpense: (id: string, patch: UpdateFixedExpensePatch) => void;
   removeFixedExpense: (id: string) => void;
   replaceFixedExpenses: (items: FixedExpense[]) => void;
+  replaceBackupExtras: (extras: {
+    fixedExpenses: FixedExpense[];
+    monthlyBudgets: MonthlyBudgets;
+    savedGoals: MonthlyGoals;
+    excludedCategories: Category[];
+  }) => void;
   saveMonthGoal: (month: MonthKey, adjustments: Adjustments) => void;
   clearMonthGoal: (month: MonthKey) => void;
   /** 저장된 데이터를 지우고 샘플 데이터로 다시 시작 */
@@ -431,6 +438,21 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     setSyncError(null);
   }, []);
 
+  const deleteAccount = useCallback(async (): Promise<AuthActionResult> => {
+    try {
+      const res = await fetch("/api/me", { method: "DELETE" });
+      if (!res.ok && res.status !== 204) {
+        return { ok: false, error: await readErrorMessage(res, "계정 탈퇴를 처리하지 못했어요.") };
+      }
+      setAuthenticated(false);
+      setUser(null);
+      setSyncError(null);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "서버에 연결할 수 없어요." };
+    }
+  }, []);
+
   const syncProfile = useCallback((patch: { userName?: string; budget?: number }) => {
     if (!authRef.current) return;
     if (profileTimerRef.current) clearTimeout(profileTimerRef.current);
@@ -710,6 +732,21 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
 
   const replaceFixedExpenses = useCallback((items: FixedExpense[]) => setFixedExpenses(items), []);
 
+  const replaceBackupExtras = useCallback(
+    (extras: {
+      fixedExpenses: FixedExpense[];
+      monthlyBudgets: MonthlyBudgets;
+      savedGoals: MonthlyGoals;
+      excludedCategories: Category[];
+    }) => {
+      setFixedExpenses(extras.fixedExpenses);
+      setMonthlyBudgets(extras.monthlyBudgets);
+      setSavedGoals(extras.savedGoals);
+      setExcludedCategories(extras.excludedCategories);
+    },
+    [],
+  );
+
   const saveMonthGoal = useCallback((month: MonthKey, adjustments: Adjustments) => {
     const cleaned: Adjustments = {};
     for (const [cat, ratio] of Object.entries(adjustments)) {
@@ -757,6 +794,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       login,
       signup,
       logout,
+      deleteAccount,
       uploadLocalDataToServer,
       pullFromServer,
     }),
@@ -769,6 +807,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       login,
       signup,
       logout,
+      deleteAccount,
       uploadLocalDataToServer,
       pullFromServer,
     ],
@@ -800,6 +839,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       updateFixedExpense,
       removeFixedExpense,
       replaceFixedExpenses,
+      replaceBackupExtras,
       saveMonthGoal,
       clearMonthGoal,
       resetToMock,
@@ -829,6 +869,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       updateFixedExpense,
       removeFixedExpense,
       replaceFixedExpenses,
+      replaceBackupExtras,
       saveMonthGoal,
       clearMonthGoal,
       resetToMock,

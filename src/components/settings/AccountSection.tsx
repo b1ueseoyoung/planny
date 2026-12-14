@@ -1,7 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { IconCloudCheck, IconCloudOff, IconCloudUpload, IconLogin, IconLogout, IconRefresh } from "@tabler/icons-react";
+import {
+  IconCloudCheck,
+  IconCloudOff,
+  IconCloudUpload,
+  IconLogin,
+  IconLogout,
+  IconRefresh,
+  IconUserX,
+} from "@tabler/icons-react";
 import { useAppData } from "@/lib/store";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button, LinkButton } from "@/components/ui/Button";
@@ -43,6 +51,25 @@ export function AccountSection({ onSync }: { onSync: () => void }) {
     await auth.logout();
     setBusy(false);
     setMessage("로그아웃했어요. 이제 이 브라우저에만 저장돼요.");
+  }
+
+  async function handleDeleteAccount() {
+    if (
+      !window.confirm(
+        "서버 계정을 탈퇴할까요?\n서버에 저장된 계정 정보, 일정, 거래 기록이 모두 삭제되며 되돌릴 수 없어요.",
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    const res = await auth.deleteAccount();
+    setBusy(false);
+    if (res.ok) {
+      setMessage("계정을 탈퇴했어요. 현재 브라우저 데이터는 로컬에 남아 있어요.");
+    } else {
+      setMessage(res.error ?? "계정 탈퇴에 실패했어요.");
+    }
   }
 
   return (
@@ -89,10 +116,16 @@ export function AccountSection({ onSync }: { onSync: () => void }) {
               서버에서 불러오기
             </Button>
           </div>
-          <Button variant="ghost" full disabled={busy} onClick={handleLogout} className="!text-xs text-muted">
-            <IconLogout size={15} aria-hidden />
-            로그아웃
-          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="ghost" disabled={busy} onClick={handleLogout} className="!text-xs text-muted">
+              <IconLogout size={15} aria-hidden />
+              로그아웃
+            </Button>
+            <Button variant="ghost" disabled={busy} onClick={handleDeleteAccount} className="!text-xs !text-critical">
+              <IconUserX size={15} aria-hidden />
+              계정 탈퇴
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="space-y-3">

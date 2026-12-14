@@ -9,12 +9,26 @@ import { Button } from "@/components/ui/Button";
 
 /** 저장된 데이터 요약 + JSON 백업/복원 + 샘플 데이터로 초기화 */
 export function DataSection({ onReset }: { onReset: () => void }) {
-  const { data, fixedExpenses, replaceAppData, replaceFixedExpenses, resetToMock } = useAppData();
+  const {
+    data,
+    fixedExpenses,
+    monthlyBudgets,
+    savedGoals,
+    excludedCategories,
+    replaceAppData,
+    replaceBackupExtras,
+    resetToMock,
+  } = useAppData();
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   function handleExport() {
-    const json = serializeBackup(data, fixedExpenses);
+    const json = serializeBackup(data, {
+      fixedExpenses,
+      monthlyBudgets,
+      savedGoals,
+      excludedCategories,
+    });
     const blob = new Blob([json], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -22,7 +36,7 @@ export function DataSection({ onReset }: { onReset: () => void }) {
     a.download = `planny-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatus({ kind: "ok", text: "백업 파일을 내려받았어요." });
+    setStatus({ kind: "ok", text: "예산·고정 지출·목표까지 모두 백업 파일로 내려받았어요." });
   }
 
   async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
@@ -44,9 +58,14 @@ export function DataSection({ onReset }: { onReset: () => void }) {
       return;
     }
     replaceAppData(parsed.data);
-    replaceFixedExpenses(parsed.fixedExpenses);
+    replaceBackupExtras({
+      fixedExpenses: parsed.fixedExpenses,
+      monthlyBudgets: parsed.monthlyBudgets,
+      savedGoals: parsed.savedGoals,
+      excludedCategories: parsed.excludedCategories,
+    });
     onReset();
-    setStatus({ kind: "ok", text: "백업 파일에서 데이터를 복원했어요." });
+    setStatus({ kind: "ok", text: "백업 파일에서 데이터와 설정을 모두 복원했어요." });
   }
 
   function handleReset() {

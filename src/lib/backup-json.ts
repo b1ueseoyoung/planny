@@ -1,9 +1,18 @@
-// 앱 데이터(AppData + 선택적 고정 지출)를 JSON 파일로 내보내고 검증해서 가져온다.
+// 앱 데이터(AppData + 보조 설정)를 JSON 파일로 내보내고 검증해서 가져온다.
 import { z } from "zod";
-import { CATEGORIES, EVENT_TYPES, type AppData, type FixedExpense } from "./types";
+import {
+  CATEGORIES,
+  EVENT_TYPES,
+  type AppData,
+  type Category,
+  type FixedExpense,
+  type MonthlyBudgets,
+  type MonthlyGoals,
+} from "./types";
 import { isSupportedDate } from "./date";
 
 const isoDateSchema = z.string().refine(isSupportedDate, "올바른 날짜 형식이 아니에요");
+const monthKeySchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "올바른 월 형식이 아니에요");
 
 const predictedItemSchema = z.object({
   category: z.enum(CATEGORIES),
@@ -53,21 +62,37 @@ const fixedExpenseSchema = z.object({
   active: z.boolean(),
 });
 
+const adjustmentsSchema = z.partialRecord(z.enum(CATEGORIES), z.number().min(0).max(1));
+
 const backupSchema = z.object({
   userName: z.string().max(20).default("나"),
   budget: z.number().int().min(0).max(1_000_000_000),
   transactions: z.array(transactionSchema).max(20_000),
   events: z.array(calendarEventSchema).max(5_000),
   fixedExpenses: z.array(fixedExpenseSchema).max(500).optional(),
+  monthlyBudgets: z.record(monthKeySchema, z.number().int().min(0).max(1_000_000_000)).optional(),
+  savedGoals: z.record(monthKeySchema, adjustmentsSchema).optional(),
+  excludedCategories: z.array(z.enum(CATEGORIES)).max(CATEGORIES.length).optional(),
 });
 
-export function serializeBackup(data: AppData, fixedExpenses: FixedExpense[] = []): string {
+export interface BackupExtras {
+  fixedExpenses?: FixedExpense[];
+  monthlyBudgets?: MonthlyBudgets;
+  savedGoals?: MonthlyGoals;
+  excludedCategories?: Category[];
+}
+
+export function serializeBackup(data: AppData, extras: FixedExpense[] | BackupExtras = {}): string {
+  const normalized: BackupExtras = Array.isArray(extras) ? { fixedExpenses: extras } : extras;
   return JSON.stringify(
     {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       ...data,
-      fixedExpenses,
+      fixedExpenses: normalized.fixedExpenses ?? [],
+      monthlyBudgets: normalized.monthlyBudgets ?? {},
+      savedGoals: normalized.savedGoals ?? {},
+      excludedCategories: normalized.excludedCategories ?? [],
     },
     null,
     2,
@@ -75,7 +100,14 @@ export function serializeBackup(data: AppData, fixedExpenses: FixedExpense[] = [
 }
 
 export type ParseBackupResult =
-  | { ok: true; data: AppData; fixedExpenses: FixedExpense[] }
+  | {
+      ok: true;
+      data: AppData;
+      fixedExpenses: FixedExpense[];
+      monthlyBudgets: MonthlyBudgets;
+      savedGoals: MonthlyGoals;
+      excludedCategories: Category[];
+    }
   | { ok: false; error: string };
 
 export function parseBackupJson(raw: string): ParseBackupResult {
@@ -91,7 +123,8 @@ export function parseBackupJson(raw: string): ParseBackupResult {
     return { ok: false, error: "Planny 백업 파일 형식과 맞지 않아요." };
   }
 
-  const { userName, budget, transactions, events, fixedExpenses } = parsed.data;
+  const { userName, budget, transactions, events, fixedExpenses, monthlyBudgets, savedGoals, excludedCategories } =
+    parsed.data;
   return {
     ok: true,
     data: {
@@ -101,5 +134,8 @@ export function parseBackupJson(raw: string): ParseBackupResult {
       events,
     },
     fixedExpenses: fixedExpenses ?? [],
+    monthlyBudgets: monthlyBudgets ?? {},
+    savedGoals: savedGoals ?? {},
+    excludedCategories: excludedCategories ? [...new Set(excludedCategories)] : [],
   };
 }
