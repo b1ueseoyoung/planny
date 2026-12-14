@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { IconChevronLeft, IconChevronRight, IconPlus, IconTargetArrow } from "@tabler/icons-react";
+import { IconChevronLeft, IconChevronRight, IconPlus, IconSearch, IconTargetArrow } from "@tabler/icons-react";
 import { useAppData } from "@/lib/store";
 import { addMonths, formatMonthKo, isSupportedDate, monthKey, monthStart } from "@/lib/date";
 import { computeMonthForecast } from "@/lib/forecast";
@@ -80,28 +80,37 @@ export function HomeScreen() {
           </p>
           <h1 className="text-2xl font-bold">{expanded ? formatMonthKo(month) : weekLabelKo(today)}</h1>
         </div>
-        {expanded ? (
-          <div className="flex gap-1">
-            <button
-              type="button"
-              aria-label="이전 달"
-              onClick={() => moveMonth(-1)}
-              className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-surface-2"
-            >
-              <IconChevronLeft size={22} aria-hidden />
-            </button>
-            <button
-              type="button"
-              aria-label="다음 달"
-              onClick={() => moveMonth(1)}
-              className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-surface-2"
-            >
-              <IconChevronRight size={22} aria-hidden />
-            </button>
-          </div>
-        ) : (
-          <StatusBadge status={forecast.status} />
-        )}
+        <div className="flex items-center gap-1.5">
+          <Link
+            href="/search"
+            aria-label="일정 및 지출 검색"
+            className="grid size-9 place-items-center rounded-full text-ink-2 hover:bg-surface-2 hover:text-ink"
+          >
+            <IconSearch size={19} aria-hidden />
+          </Link>
+          {expanded ? (
+            <div className="flex gap-0.5">
+              <button
+                type="button"
+                aria-label="이전 달"
+                onClick={() => moveMonth(-1)}
+                className="grid size-9 place-items-center rounded-full text-ink-2 hover:bg-surface-2"
+              >
+                <IconChevronLeft size={21} aria-hidden />
+              </button>
+              <button
+                type="button"
+                aria-label="다음 달"
+                onClick={() => moveMonth(1)}
+                className="grid size-9 place-items-center rounded-full text-ink-2 hover:bg-surface-2"
+              >
+                <IconChevronRight size={21} aria-hidden />
+              </button>
+            </div>
+          ) : (
+            <StatusBadge status={forecast.status} />
+          )}
+        </div>
       </header>
 
       {hasActiveGoal && (
