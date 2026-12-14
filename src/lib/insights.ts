@@ -1,5 +1,4 @@
-// 소비 패턴 분석: 최근 N일 동안 어디에, 언제, 얼마나 썼는지 코드로 계산한다.
-// TODO: 기간 고르기(최근 30일·3개월), AI가 이 숫자들을 보고 자연스러운 한두 문장으로 요약하기
+// 소비 패턴 분석: 최근 N일 동안 어디에, 언제, 얼마나 썼는지와 전월 비교·예측 정확도를 코드로 계산한다.
 import type { AppData, Category, EventType, ISODate, Transaction } from "./types";
 import { CATEGORY_LABEL } from "./categories";
 import { addDays, addMonths, dayOfWeek, daysInMonth, monthKey, parseISODate } from "./date";
@@ -279,4 +278,33 @@ export function buildPredictionAccuracy(data: AppData, today: ISODate): Predicti
     totalActual,
     entries,
   };
+}
+
+/** 기간 리포트·전월 비교·예측 정확도를 한두 문장의 자연스러운 요약으로 정리한다 */
+export function buildNarrativeSummary(
+  report: InsightReport,
+  comparison: MonthComparison,
+  accuracy: PredictionAccuracyReport,
+): string {
+  const parts: string[] = [];
+  const top = report.byCategory[0];
+  if (top) {
+    parts.push(
+      `최근 ${report.days}일 동안 ${josa(CATEGORY_LABEL[top.category], "을", "를")} 가장 많이 썼고(전체의 ${Math.round(top.share * 100)}%), 하루 평균 ${formatCompact(Math.round(report.total / Math.max(report.days, 1)))}원 페이스로 지출했어요.`,
+    );
+  }
+  if (comparison.previousSameDayTotal > 0) {
+    const diff = comparison.currentTotal - comparison.previousSameDayTotal;
+    if (Math.abs(diff) >= 5_000) {
+      parts.push(
+        `이번 달은 지난달 같은 날까지보다 ${formatCompact(Math.abs(diff))}원 ${diff > 0 ? "빠른" : "여유 있는"} 속도예요.`,
+      );
+    } else {
+      parts.push("이번 달은 지난달과 비슷한 속도로 지출하고 있어요.");
+    }
+  }
+  if (accuracy.averageAccuracy !== null) {
+    parts.push(`지금까지 끝난 일정 ${accuracy.count}건의 지출 예측 정확도는 평균 ${accuracy.averageAccuracy}%예요.`);
+  }
+  return parts.join(" ");
 }

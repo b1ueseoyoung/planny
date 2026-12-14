@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useAppData } from "@/lib/store";
-import { buildInsights, buildMonthComparison, buildPredictionAccuracy } from "@/lib/insights";
+import { buildInsights, buildMonthComparison, buildNarrativeSummary, buildPredictionAccuracy } from "@/lib/insights";
 import { Card } from "@/components/ui/Card";
 import { SummaryCard } from "./SummaryCard";
 import { CategoryBreakdown } from "./CategoryBreakdown";
@@ -28,6 +28,7 @@ export function InsightsView() {
   const report = useMemo(() => buildInsights(data, today, days), [data, today, days]);
   const comparison = useMemo(() => buildMonthComparison(data, today), [data, today]);
   const accuracy = useMemo(() => buildPredictionAccuracy(data, today), [data, today]);
+  const narrative = useMemo(() => buildNarrativeSummary(report, comparison, accuracy), [report, comparison, accuracy]);
 
   return (
     <div className="space-y-4 px-5">
@@ -69,7 +70,7 @@ export function InsightsView() {
         </Card>
       ) : (
         <>
-          <SummaryCard report={report} />
+          <SummaryCard report={report} narrative={narrative} />
           <CategoryBreakdown report={report} />
           <WeekdayPattern report={report} />
           <TopPlaces report={report} />
