@@ -5,7 +5,8 @@ import { computeMonthForecast, dailySpend, fixedExpenseDateInMonth } from "../sr
 import { budgetStreak, nextRecurringDateAfter, upcomingPayments, weekLabelKo } from "../src/lib/home-summary";
 import { parseCardCsv, SAMPLE_CSV } from "../src/lib/csv-import";
 import { parseBackupJson, serializeBackup } from "../src/lib/backup-json";
-import { buildMonthComparison, buildPredictionAccuracy } from "../src/lib/insights";
+import { buildInsights, buildMonthComparison, buildNarrativeSummary, buildPredictionAccuracy } from "../src/lib/insights";
+import { buildQuickSearchChips, searchAppData } from "../src/lib/search";
 import { buildSuggestions } from "../src/lib/suggestions";
 import type { AppData, FixedExpense, Transaction } from "../src/lib/types";
 
@@ -210,4 +211,73 @@ test("예측 정확도 리포트가 예상과 실제 지출이 모두 있는 일
   assert.equal(report.count, 1);
   assert.equal(report.averageAccuracy, 90);
   assert.equal(report.entries[0].diff, -5_000);
+});
+
+test("JSON 백업 v2가 달별 예산·절약 목표·제외 카테고리까지 왕복 복원한다", () => {
+  const d = makeData([{ id: "t1", date: "2026-11-20", amount: 12_000, category: "meal", merchant: "김밥천국" }]);
+  const raw = serializeBackup(d, {
+    fixedExpenses: [{ id: "f1", title: "월세", amount: 500_000, category: "lodging", billingDay: 25, active: true }],
+    monthlyBudgets: { "2026-12": 1_600_000 },
+    savedGoals: { "2026-11": { delivery: 0.3 } },
+    excludedCategories: ["transport", "transport"],
+  });
+  const parsed = parseBackupJson(raw);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.monthlyBudgets["2026-12"], 1_600_000);
+    assert.equal(parsed.savedGoals["2026-11"]?.delivery, 0.3);
+    assert.deepEqual(parsed.excludedCategories, ["transport"]);
+  }
+});
+
+test("통합 검색이 함께한 사람·장소·사용처·카테고리로 일정과 지출을 정확히 찾는다", () => {
+  const d: AppData = {
+    userName: "나",
+    budget: 1_000_000,
+    events: [
+      {
+        id: "e1",
+        title: "성수동 저녁 모임",
+        startDate: "2026-11-20",
+        endDate: "2026-11-20",
+        eventType: "friends",
+        location: "성수동",
+        people: ["민지", "준호"],
+        source: "mock",
+        prediction: null,
+      },
+    ],
+    transactions: [
+      { id: "t1", date: "2026-11-20", amount: 38_000, category: "meal", merchant: "성수 파스타", eventId: "e1" },
+      { id: "t2", date: "2026-11-21", amount: 5_500, category: "cafe", merchant: "스타벅스" },
+    ],
+  };
+
+  const byPerson = searchAppData(d, "민지");
+  assert.equal(byPerson.events.length, 1);
+  assert.equal(byPerson.transactions.length, 1);
+  assert.equal(byPerson.totalTransactionAmount, 38_000);
+
+  const byCategory = searchAppData(d, "", { scope: "transactions", category: "cafe" });
+  assert.equal(byCategory.events.length, 0);
+  assert.equal(byCategory.transactions.length, 1);
+  assert.equal(byCategory.transactions[0].merchant, "스타벅스");
+
+  const chips = buildQuickSearchChips(d);
+  assert.equal(chips.includes("민지"), true);
+  assert.equal(chips.includes("성수동"), true);
+});
+
+test("소비 분석 한 줄 요약이 최다 지출 카테고리와 전월 페이스를 자연스럽게 포함한다", () => {
+  const d = makeData([
+    { id: "p1", date: "2026-10-05", amount: 20_000, category: "meal", merchant: "식당" },
+    { id: "c1", date: "2026-11-05", amount: 60_000, category: "delivery", merchant: "배달의민족" },
+  ]);
+  const today = "2026-11-10";
+  const report = buildInsights(d, today, 30);
+  const cmp = buildMonthComparison(d, today);
+  const acc = buildPredictionAccuracy(d, today);
+  const summary = buildNarrativeSummary(report, cmp, acc);
+  assert.match(summary, /배달/);
+  assert.match(summary, /빠른 속도/);
 });
