@@ -5,13 +5,31 @@ import { ADJUSTABLE_CATEGORIES, CATEGORY_LABEL } from "@/lib/categories";
 import { computeMonthForecast, compareBudgetScenario } from "@/lib/forecast";
 import { formatSignedWon, formatWon } from "@/lib/format";
 import { budgetActionTip } from "@/lib/suggestions";
-import type { AppData, Category, EventPrediction, ISODate, MonthForecast, Suggestion } from "@/lib/types";
+import type {
+  Adjustments,
+  AppData,
+  Category,
+  EventPrediction,
+  FixedExpense,
+  ISODate,
+  MonthForecast,
+  MonthlyBudgets,
+  Suggestion,
+} from "@/lib/types";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 
 /** 저장 전 일정은 그대로 포함하고, 앞으로의 생활비만 가정해서 줄여 본다. */
 export function EventBudgetWhatIf({
-  data, today, prediction, baseline, suggestions, categories,
+  data,
+  today,
+  prediction,
+  baseline,
+  suggestions,
+  categories,
+  fixedExpenses,
+  monthlyBudgets,
+  baseAdjustments,
 }: {
   data: AppData;
   today: ISODate;
@@ -19,6 +37,9 @@ export function EventBudgetWhatIf({
   baseline: MonthForecast;
   suggestions: Suggestion[];
   categories: Category[];
+  fixedExpenses?: FixedExpense[];
+  monthlyBudgets?: MonthlyBudgets;
+  baseAdjustments?: Adjustments;
 }) {
   const id = useId();
   const [selected, setSelected] = useState<Category | null>(null);
@@ -28,7 +49,9 @@ export function EventBudgetWhatIf({
     : (categories.includes("delivery") ? "delivery" : categories[0]);
   const adjusted = percent === 0 ? baseline : computeMonthForecast(data, baseline.month, today, {
     extraEvent: prediction,
-    adjustments: { [category]: percent / 100 },
+    fixedExpenses,
+    monthlyBudgets,
+    adjustments: { ...baseAdjustments, [category]: percent / 100 },
   });
   const { savings, overspendReduction } = compareBudgetScenario(baseline, adjusted);
   const actionTip = budgetActionTip(category, percent, baseline);

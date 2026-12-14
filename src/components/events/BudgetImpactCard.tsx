@@ -64,6 +64,9 @@ export function BudgetImpactCard({ prediction }: { prediction: EventPrediction }
           baseline={after}
           suggestions={suggestions}
           categories={categories}
+          fixedExpenses={fixedExpenses}
+          monthlyBudgets={monthlyBudgets}
+          baseAdjustments={adjustments}
         />
       ) : (
         <p className="mt-4 rounded-xl bg-surface-2 px-3 py-2 text-xs text-ink-2">
