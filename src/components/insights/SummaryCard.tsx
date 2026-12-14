@@ -1,10 +1,10 @@
-import { IconBulb, IconTrendingDown, IconTrendingUp } from "@tabler/icons-react";
+import { IconBulb, IconSparkles, IconTrendingDown, IconTrendingUp } from "@tabler/icons-react";
 import type { InsightReport } from "@/lib/insights";
 import { formatCompact, formatWon } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 
-/** 최근 N일 총지출, 이전 기간 대비 변화, 눈에 띄는 점 */
-export function SummaryCard({ report }: { report: InsightReport }) {
+/** 최근 N일 총지출, 이전 기간 대비 변화, 한 줄 요약과 눈에 띄는 점 */
+export function SummaryCard({ report, narrative }: { report: InsightReport; narrative?: string }) {
   const diff = report.total - report.previousTotal;
   const more = diff > 0;
 
@@ -24,8 +24,15 @@ export function SummaryCard({ report }: { report: InsightReport }) {
         </p>
       )}
 
+      {narrative && (
+        <p className="mt-3 flex gap-2 rounded-2xl bg-ai/10 px-3 py-2.5 text-xs leading-5 text-ink">
+          <IconSparkles size={15} className="mt-0.5 shrink-0 text-ai" aria-hidden />
+          <span>{narrative}</span>
+        </p>
+      )}
+
       {report.highlights.length > 0 && (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-3 space-y-2">
           {report.highlights.map((line) => (
             <li key={line} className="flex gap-2 rounded-2xl bg-surface-2 px-3 py-2.5 text-sm">
               <IconBulb size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden />

@@ -157,3 +157,21 @@ export interface PredictResponse {
   /** "API 키가 없어 목업 예측을 보여줘요" 같은 안내, 없으면 null */
   notice: string | null;
 }
+
+/** 매달 같은 날 나가는 고정 지출(월세·구독·통신비 등). 기기 보조 설정으로 관리 */
+export interface FixedExpense {
+  id: string;
+  title: string;
+  /** 원 단위, 항상 양수 */
+  amount: number;
+  category: Category;
+  /** 매달 결제일 (1~31, 말일이 짧은 달은 말일로 맞춤) */
+  billingDay: number;
+  active: boolean;
+}
+
+/** 달별 저장된 예산 조정 목표 (카테고리별 절감 비율) */
+export type MonthlyGoals = Record<MonthKey, Adjustments>;
+
+/** 특정 달에만 따로 설정한 생활비 예산 (없으면 AppData.budget 기본값 사용) */
+export type MonthlyBudgets = Record<MonthKey, number>;

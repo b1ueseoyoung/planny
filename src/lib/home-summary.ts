@@ -1,8 +1,27 @@
 // 홈 화면 요약 카드용 계산 (이번 주, 소비 날씨, 연속 기록, 다가오는 지출, 카테고리별 전망).
 // 날짜별 금액은 forecast.ts의 dailySpend 기준을 그대로 따른다.
-import type { AppData, CalendarEvent, Category, EventType, ISODate, MonthForecast, Transaction } from "./types";
+import type {
+  Adjustments,
+  AppData,
+  CalendarEvent,
+  Category,
+  EventType,
+  FixedExpense,
+  ISODate,
+  MonthForecast,
+  MonthlyBudgets,
+  Transaction,
+} from "./types";
 import { addDays, dayOfWeek, daysInMonth, monthKey, monthStart, parseISODate, toISODate } from "./date";
-import { dailySpend, isUpcoming, predictionTotal, routineDailyTotal, type DaySpend } from "./forecast";
+import {
+  budgetForMonth,
+  dailySpend,
+  fixedExpensesInRange,
+  isUpcoming,
+  predictionTotal,
+  routineDailyTotal,
+  type DaySpend,
+} from "./forecast";
 
 /** 일요일에 시작하는 이번 주 */
 export function weekRange(today: ISODate): { start: ISODate; end: ISODate } {
@@ -12,16 +31,18 @@ export function weekRange(today: ISODate): { start: ISODate; end: ISODate } {
 
 const WEEK_ORDINAL = ["첫째", "둘째", "셋째", "넷째", "다섯째", "여섯째"];
 
-/** "11월 넷째 주" */
+/** "11월 넷째 주" (두 달에 걸친 주도 일관되게 보이도록 그 주의 목요일 기준으로 계산한다) */
 export function weekLabelKo(today: ISODate): string {
-  const { m, d } = parseISODate(today);
-  const index = Math.floor((d - 1 + dayOfWeek(monthStart(monthKey(today)))) / 7);
+  const anchor = addDays(weekRange(today).start, 4);
+  const { m, d } = parseISODate(anchor);
+  const index = Math.floor((d - 1 + dayOfWeek(monthStart(monthKey(anchor)))) / 7);
   return `${m}월 ${WEEK_ORDINAL[index]} 주`;
 }
 
-/** 하루 예산: 월 예산을 그 달 일수로 나눈 값 */
-export function dailyBudgetOf(data: AppData, date: ISODate): number {
-  return data.budget / daysInMonth(monthKey(date));
+/** 하루 예산: 그 달의 예산을 일수로 나눈 값 */
+export function dailyBudgetOf(data: AppData, date: ISODate, monthlyBudgets?: MonthlyBudgets): number {
+  const m = monthKey(date);
+  return budgetForMonth(data, m, monthlyBudgets) / daysInMonth(m);
 }
 
 export interface WeekSummary {
@@ -32,13 +53,18 @@ export interface WeekSummary {
   usual: number;
 }
 
-export function weekSummary(data: AppData, today: ISODate): WeekSummary {
+export function weekSummary(
+  data: AppData,
+  today: ISODate,
+  fixedExpenses: FixedExpense[] = [],
+  adjustments: Adjustments = {},
+): WeekSummary {
   const { start, end } = weekRange(today);
-  const days = dailySpend(data, start, end, today);
+  const days = dailySpend(data, start, end, today, fixedExpenses, adjustments);
   return {
     days,
     total: days.reduce((sum, d) => sum + d.amount, 0),
-    usual: Math.round(routineDailyTotal(data, today) * 7),
+    usual: Math.round(routineDailyTotal(data, today, fixedExpenses) * 7),
   };
 }
 
@@ -65,21 +91,21 @@ export interface BudgetStreak {
   streak: number;
   /** 이번 달 지난 날 중 지킨 날 */
   kept: number;
-  /** 이번 달 지난 날 수 (오늘 제외) */
+  /** 이번 달 기록이 있는 지난 날 수 (오늘 제외) */
   passed: number;
-  /** 최근 7일 지켰는지 (오래된 날부터) */
+  /** 최근 7일 지켰는지 (오래된 날부터, 기록 없는 날은 false) */
   recent: boolean[];
 }
 
-/** 하루 예산 안에서 쓴 날. 오늘은 아직 안 끝나서 어제까지만 센다 */
-export function budgetStreak(data: AppData, today: ISODate): BudgetStreak {
-  const dailyBudget = dailyBudgetOf(data, today);
-  const kept = (d: DaySpend) => d.amount <= dailyBudget;
+/** 하루 예산 안에서 쓴 날. 오늘은 아직 안 끝나서 어제까지만, 그리고 기록이 시작된 날 이후만 센다 */
+export function budgetStreak(data: AppData, today: ISODate, monthlyBudgets?: MonthlyBudgets): BudgetStreak {
+  const dailyBudget = dailyBudgetOf(data, today, monthlyBudgets);
+  const kept = (d: DaySpend) => d.hasRecord && d.amount <= dailyBudget;
   const history = dailySpend(data, addDays(today, -60), addDays(today, -1), today);
 
   let streak = 0;
   for (let i = history.length - 1; i >= 0 && kept(history[i]); i--) streak++;
-  const thisMonth = history.filter((d) => d.date >= monthStart(monthKey(today)));
+  const thisMonth = history.filter((d) => d.date >= monthStart(monthKey(today)) && d.hasRecord);
   return {
     streak,
     kept: thisMonth.filter(kept).length,
@@ -120,10 +146,15 @@ export interface UpcomingPayment {
 }
 
 /**
- * 다가오는 일정(예상 비용)과 정기결제(마지막 결제일의 다음 달 같은 날)를 날짜순으로.
- * TODO: 정기결제는 아직 월말 예측에서 평균으로 잡혀 있다 (forecast.ts의 routineDailyAverage TODO 참고)
+ * 다가오는 일정(예상 비용)과 고정 지출·정기결제를 날짜순으로.
+ * 월말(29~31일) 결제는 다음 달 말일로 맞춰 밀리지 않게 계산한다.
  */
-export function upcomingPayments(data: AppData, today: ISODate, withinDays = 30): UpcomingPayment[] {
+export function upcomingPayments(
+  data: AppData,
+  today: ISODate,
+  withinDays = 30,
+  fixedExpenses: FixedExpense[] = [],
+): UpcomingPayment[] {
   const until = addDays(today, withinDays);
   const events: UpcomingPayment[] = data.events
     .filter((e) => e.prediction && e.startDate <= until && isUpcoming(data, e, today))
@@ -136,27 +167,50 @@ export function upcomingPayments(data: AppData, today: ISODate, withinDays = 30)
       eventType: e.eventType,
     }));
 
+  const registeredKeys = new Set<string>();
+  const fixedItems: UpcomingPayment[] = fixedExpensesInRange(fixedExpenses, addDays(today, 1), until).map(
+    ({ date, expense }) => {
+      registeredKeys.add(expense.title.trim().toLowerCase().replace(/\s+/g, ""));
+      return {
+        id: `fix_${expense.id}_${date}`,
+        date,
+        title: expense.title,
+        amount: expense.amount,
+        kind: "subscription",
+      };
+    },
+  );
+
   const latest = new Map<string, Transaction>();
   for (const t of data.transactions) {
     if (t.category !== "subscription") continue;
+    const key = t.merchant.trim().toLowerCase().replace(/\s+/g, "");
+    if (registeredKeys.has(key)) continue;
     const prev = latest.get(t.merchant);
     if (!prev || prev.date < t.date) latest.set(t.merchant, t);
   }
   const subscriptions: UpcomingPayment[] = [];
   for (const t of latest.values()) {
-    let next = nextMonthSameDay(t.date);
-    while (next <= today) next = nextMonthSameDay(next);
+    const next = nextRecurringDateAfter(t.date, today);
     if (next <= until) {
       subscriptions.push({ id: `sub_${t.merchant}`, date: next, title: t.merchant, amount: t.amount, kind: "subscription" });
     }
   }
 
-  return [...events, ...subscriptions].sort((a, b) => a.date.localeCompare(b.date));
+  return [...events, ...fixedItems, ...subscriptions].sort((a, b) => a.date.localeCompare(b.date));
 }
 
-function nextMonthSameDay(date: ISODate): ISODate {
-  const { y, m, d } = parseISODate(date);
-  return toISODate(y, m + 1, d);
+/** 원래 결제일(baseDate)의 '일'을 유지하면서 afterDate보다 뒤인 가장 가까운 다음 결제일을 계산한다 */
+export function nextRecurringDateAfter(baseDate: ISODate, afterDate: ISODate): ISODate {
+  const { y, m, d } = parseISODate(baseDate);
+  let offset = 1;
+  while (true) {
+    const targetMonth = toISODate(y, m + offset, 1).slice(0, 7);
+    const clampedDay = Math.min(d, daysInMonth(targetMonth));
+    const candidate = `${targetMonth}-${String(clampedDay).padStart(2, "0")}`;
+    if (candidate > afterDate) return candidate;
+    offset++;
+  }
 }
 
 export interface CategoryOutlook {

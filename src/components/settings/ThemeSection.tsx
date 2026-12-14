@@ -22,22 +22,32 @@ export function ThemeSection() {
   return (
     <Card>
       <CardTitle>화면 테마</CardTitle>
-      <div role="radiogroup" aria-label="화면 테마" className="grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1">
-        {OPTIONS.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={preference === value}
-            onClick={() => choose(value)}
-            className={`h-10 rounded-xl text-sm font-semibold transition ${
-              preference === value ? "bg-surface text-ink shadow-sm ring-1 ring-line" : "text-muted hover:text-ink-2"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <fieldset>
+        <legend className="sr-only">화면 테마</legend>
+        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1">
+          {OPTIONS.map(({ value, label }) => {
+            const active = preference === value;
+            return (
+              <label
+                key={value}
+                className={`flex h-10 cursor-pointer items-center justify-center rounded-xl text-sm font-semibold transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${
+                  active ? "bg-surface text-ink shadow-sm ring-1 ring-line" : "text-muted hover:text-ink-2"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="theme-preference"
+                  value={value}
+                  checked={active}
+                  onChange={() => choose(value)}
+                  className="sr-only"
+                />
+                {label}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
       <p className="mt-3 text-xs text-muted">시스템을 고르면 휴대폰이나 컴퓨터의 다크 모드 설정을 따라가요.</p>
     </Card>
   );
