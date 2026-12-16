@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck:core": "tsc -p packages/core",
+    "test:store": "node --import tsx --test tests/store/store.test.ts",
     "test:security": "node --import tsx --test \"tests/security/*.test.ts\"",
     "posttest": "npm run test:security",
     "eval:prediction": "node --import tsx evals/prediction/run.mts",
@@ -23,7 +24,7 @@
     "test:ai": "node --import tsx --test tests/ai-features.test.ts",
     "test:next": "node --import tsx --test tests/next-features.test.ts",
     "test:quality": "node --import tsx --test tests/quality-features.test.ts",
-    "test": "npm run test:forecast && npm run test:explicit-costs && npm run test:prediction-eval && npm run test:similar-events && npm run test:what-if && npm run test:features && npm run test:ai && npm run test:next && npm run test:quality"
+    "test": "npm run test:forecast && npm run test:explicit-costs && npm run test:prediction-eval && npm run test:similar-events && npm run test:what-if && npm run test:features && npm run test:ai && npm run test:next && npm run test:quality && npm run test:store"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
@@ -42,6 +43,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.5.1",
+    "happy-dom": "^21.0.4",
     "tailwindcss": "4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^5"

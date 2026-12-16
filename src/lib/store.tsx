@@ -718,18 +718,16 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
 
   const updateEvent = useCallback(
     (id: string, patch: UpdateEventPatch) => {
-      let updatedEvent: CalendarEvent | null = null;
-      setData((prev) => {
-        const events = prev.events.map((e) => {
-          if (e.id !== id) return e;
-          updatedEvent = { ...e, ...patch };
-          return updatedEvent;
-        });
-        return { ...prev, events };
+      const apply = (prev: AppData): AppData => ({
+        ...prev,
+        events: prev.events.map((e) => (e.id === id ? { ...e, ...patch } : e)),
       });
+      setData(apply);
+      // setData에 넘긴 함수는 나중에 실행될 수 있어서, 서버에 보낼 값은 여기서 따로 계산한다
+      dataRef.current = apply(dataRef.current);
+      const target = dataRef.current.events.find((e) => e.id === id);
 
-      if (authRef.current && updatedEvent) {
-        const target = updatedEvent as CalendarEvent;
+      if (authRef.current && target) {
         if (UUID_PATTERN.test(id)) {
           trackedFetch(`/api/events/${encodeURIComponent(id)}`, {
             method: "PUT",
@@ -742,7 +740,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
             })
             .catch(() => setSyncError("일정 수정이 서버에 반영되지 않았어요."));
         } else {
-          void uploadAppData({ ...dataRef.current, events: dataRef.current.events.map((e) => (e.id === id ? target : e)) });
+          void uploadAppData(dataRef.current);
         }
       }
     },
@@ -803,18 +801,16 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
 
   const updateTransaction = useCallback(
     (id: string, patch: UpdateTransactionPatch) => {
-      let updatedTx: Transaction | null = null;
-      setData((prev) => {
-        const transactions = prev.transactions.map((t) => {
-          if (t.id !== id) return t;
-          updatedTx = { ...t, ...patch };
-          return updatedTx;
-        });
-        return { ...prev, transactions };
+      const apply = (prev: AppData): AppData => ({
+        ...prev,
+        transactions: prev.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)),
       });
+      setData(apply);
+      // setData에 넘긴 함수는 나중에 실행될 수 있어서, 서버에 보낼 값은 여기서 따로 계산한다
+      dataRef.current = apply(dataRef.current);
+      const target = dataRef.current.transactions.find((t) => t.id === id);
 
-      if (authRef.current && updatedTx) {
-        const target = updatedTx as Transaction;
+      if (authRef.current && target) {
         if (UUID_PATTERN.test(id)) {
           trackedFetch(`/api/transactions/${encodeURIComponent(id)}`, {
             method: "PUT",
@@ -827,10 +823,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
             })
             .catch(() => setSyncError("지출 수정이 서버에 반영되지 않았어요."));
         } else {
-          void uploadAppData({
-            ...dataRef.current,
-            transactions: dataRef.current.transactions.map((t) => (t.id === id ? target : t)),
-          });
+          void uploadAppData(dataRef.current);
         }
       }
     },
