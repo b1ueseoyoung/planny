@@ -48,9 +48,14 @@ export function AccountSection({ onSync }: { onSync: () => void }) {
 
   async function handleLogout() {
     setBusy(true);
-    await auth.logout();
+    setMessage(null);
+    const res = await auth.logout();
     setBusy(false);
-    setMessage("로그아웃했어요. 이제 이 브라우저에만 저장돼요.");
+    setMessage(
+      res.ok
+        ? "로그아웃했어요. 계정 데이터를 이 기기에서 지웠고, 다시 로그인하면 서버에서 불러와요."
+        : (res.error ?? "로그아웃하지 못했어요."),
+    );
   }
 
   async function handleDeleteAccount() {

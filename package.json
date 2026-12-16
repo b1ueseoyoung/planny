@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test:security": "node --import tsx --test \"tests/security/*.test.ts\"",
+    "posttest": "npm run test:security",
     "eval:prediction": "node --import tsx evals/prediction/run.mts",
     "test:prediction-eval": "node --import tsx --test tests/prediction-eval.test.ts",
     "test:similar-events": "node --import tsx --test tests/similar-past-events.test.ts",
