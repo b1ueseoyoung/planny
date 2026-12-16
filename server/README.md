@@ -67,6 +67,7 @@ PR에서는 GitHub Actions(서버 CI)가 같은 빌드를 돌립니다.
 
 - 날짜는 `YYYY-MM-DD` 문자열입니다. 카테고리와 일정 종류는 `types.ts`의 소문자 값(`meal`, `friends` 등)을 씁니다.
 - 다른 사람의 데이터는 있어도 404로 답해서 있는지조차 드러나지 않습니다.
+- JSON 본문은 256KB까지, `PUT /app-data`는 8MB까지 받습니다. 넘으면 인증보다 먼저 413으로 답합니다. 한도는 `planny.request.max-body-size`, `planny.request.app-data-max-body-size`로 바꿉니다.
 - OpenAPI 문서는 `/v3/api-docs`에 있고, CI도 `openapi.json`을 결과물로 올립니다. 프론트에서 TypeScript 타입을 만들 때 쓸 수 있습니다.
 
 ### 토큰
@@ -103,6 +104,7 @@ PR에서는 GitHub Actions(서버 CI)가 같은 빌드를 돌립니다.
 | `NOT_FOUND` | 404 | 없거나 다른 사람의 데이터 |
 | `EMAIL_TAKEN` | 409 | 이미 가입된 이메일 |
 | `CONFLICT` | 409 | 다른 데이터와 맞지 않아 저장하지 못함 |
+| `PAYLOAD_TOO_LARGE` | 413 | 요청 본문이 한도를 넘음. 기본 256KB, `PUT /app-data`만 8MB |
 | `TOO_MANY_LOGIN_ATTEMPTS` | 429 | 로그인 실패가 반복돼 잠시 막힘 |
 | `INTERNAL_ERROR` | 500 | 서버 오류 |
 | `SERVER_BUSY` | 503 | 요청이 몰려 비밀번호 확인 차례를 기다리다 포기함. `Retry-After` 뒤에 다시 시도합니다 |
