@@ -112,6 +112,22 @@ test("새 리프레시 토큰으로 로그아웃해도 옛 토큰의 캐시를 �
   assert.equal(refresher.size(), 0);
 });
 
+test("여러 번 갱신된 뒤 로그아웃하면 이어진 옛 토큰의 캐시까지 비우고 다른 로그인은 그대로 둬요", async () => {
+  const { fetchImpl, calls } = fakeFetch((_u, n) => Response.json(pair(n)));
+  const refresher = createTokenRefresher({ fetchImpl });
+  await refresher.refresh(BASE, "r0"); // → refresh-1
+  await refresher.refresh(BASE, "refresh-1"); // → refresh-2
+  await refresher.refresh(BASE, "other"); // → refresh-3
+  refresher.invalidate("refresh-2");
+  assert.equal(refresher.size(), 1);
+  await refresher.refresh(BASE, "other");
+  assert.equal(calls.length, 3);
+  await refresher.refresh(BASE, "r0");
+  assert.equal(calls.length, 4);
+  refresher.invalidate("r0");
+  refresher.invalidate("other");
+});
+
 test("갱신 중에 로그아웃하면 결과를 버리고 새 토큰을 서버에서 폐기해요", async () => {
   let release: () => void = () => undefined;
   const gate = new Promise<void>((r) => (release = r));

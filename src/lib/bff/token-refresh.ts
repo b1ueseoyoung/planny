@@ -1,6 +1,6 @@
 // 리프레시 토큰 갱신을 프로세스 안에서 한 번만 하도록 묶는 순수 모듈(cookies()를 쓰지 않아 테스트할 수 있다).
 // 서버의 리프레시 토큰은 한 번 쓰면 바뀌고, 쓴 토큰이 다시 오면 탈취로 보고 로그인 전체를 폐기한다.
-// 주의: 이 공유는 한 Node 프로세스 안에서만 통해요. 서버를 여러 대로 늘리면 공유 저장소(Redis 등)나 세션 고정이 필요하다.
+// 주의: 이 공유는 한 Node 프로세스 안에서만 통한다. 서버를 여러 대로 늘리면 공유 저장소(Redis 등)나 세션 고정이 필요하다.
 import { createHash } from "node:crypto";
 
 export interface TokenPair {
@@ -130,14 +130,30 @@ export function createTokenRefresher(options: TokenRefresherOptions = {}) {
     }
   }
 
-  /** 로그아웃: 이 토큰으로 만든 항목(옛 토큰 키, 새 토큰 키 모두)을 비우고 진행 중인 갱신은 결과를 폐기하게 한다. */
+  /**
+   * 로그아웃: 이 토큰과 이어진 갱신 항목을 모두 비우고 진행 중인 갱신은 결과를 폐기하게 한다.
+   * ttl 안에 여러 번 갱신됐으면(R0→R1→R2) R2로 로그아웃해도 R0의 결과까지 지워야 세션이 되살아나지 않는다.
+   */
   function invalidate(refreshToken: string) {
-    const hash = hashToken(refreshToken);
-    for (const [key, entry] of [...entries]) {
-      if (key === hash || entry.newTokenHash === hash) {
-        entry.revoked = true;
-        drop(key, entry);
+    const family = new Set([hashToken(refreshToken)]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const [key, entry] of entries) {
+        const next = entry.newTokenHash;
+        if (!family.has(key) && !(next && family.has(next))) continue;
+        for (const hash of next ? [key, next] : [key]) {
+          if (!family.has(hash)) {
+            family.add(hash);
+            grew = true;
+          }
+        }
       }
+    }
+    for (const [key, entry] of [...entries]) {
+      if (!family.has(key)) continue;
+      entry.revoked = true;
+      drop(key, entry);
     }
   }
 
