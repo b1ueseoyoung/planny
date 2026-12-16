@@ -30,6 +30,7 @@ import type {
 } from "./types";
 import { createMockData } from "./mock-data";
 import { todayISO } from "./date";
+import { createEmptyPreferences, createSignedOutData, hasUnsavedChanges } from "./session-reset";
 
 const STORAGE_KEY = "calendar-ai:data:v1";
 const FIXED_EXPENSES_KEY = "planny:fixed-expenses:v1";
@@ -38,6 +39,19 @@ const MONTHLY_BUDGETS_KEY = "planny:monthly-budgets:v1";
 const EXCLUDED_CATEGORIES_KEY = "planny:excluded-categories:v1";
 const ONBOARDED_KEY = "planny:onboarded:v1";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const LOGOUT_UNSAVED_MESSAGE =
+  "서버에 저장되지 않은 변경이 있어요. 로그아웃하면 이 기기에서 지워져요.\n그래도 로그아웃할까요?";
+
+/** 서버에 보내는 중인 저장 요청 수. 로그아웃 때 아직 끝나지 않은 저장이 있는지 알려고 센다 */
+const inflight = { count: 0 };
+
+function trackedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  inflight.count += 1;
+  return fetch(input, init).finally(() => {
+    inflight.count -= 1;
+  });
+}
 
 export type NewTransactionInput = Omit<Transaction, "id">;
 export type UpdateTransactionPatch = Partial<Omit<Transaction, "id">>;
@@ -78,7 +92,7 @@ export interface AuthState {
   syncError: string | null;
   login: (email: string, password: string, uploadLocal: boolean) => Promise<AuthActionResult>;
   signup: (email: string, password: string, userName: string | undefined, uploadLocal: boolean) => Promise<AuthActionResult>;
-  logout: () => Promise<void>;
+  logout: () => Promise<AuthActionResult>;
   deleteAccount: () => Promise<AuthActionResult>;
   uploadLocalDataToServer: () => Promise<AuthActionResult>;
   pullFromServer: () => Promise<AuthActionResult>;
@@ -288,8 +302,17 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     authRef.current = authenticated;
   }, [authenticated]);
+  const syncErrorRef = useRef(syncError);
+  useEffect(() => {
+    syncErrorRef.current = syncError;
+  }, [syncError]);
+  // 로그아웃·탈퇴 때마다 1씩 올린다. 요청을 보낼 때의 값과 응답 때의 값이 다르면 이전 세션의 늦은 응답이라 버린다
+  const epochRef = useRef(0);
   const profileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prefsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 예약된 저장을 타이머를 기다리지 않고 바로 보내는 함수. 로그아웃 때 쓴다
+  const profileFlushRef = useRef<(() => Promise<boolean>) | null>(null);
+  const prefsFlushRef = useRef<(() => Promise<boolean>) | null>(null);
 
   useEffect(() => {
     try {
@@ -339,19 +362,24 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     }
   }, [onboarded]);
 
-  const pushPreferences = useCallback(async (payload: UserPreferencesPayload): Promise<void> => {
-    if (!authRef.current) return;
+  const pushPreferences = useCallback(async (payload: UserPreferencesPayload): Promise<boolean> => {
+    if (!authRef.current) return true;
+    const epoch = epochRef.current;
     try {
-      const res = await fetch("/api/me/preferences", {
+      const res = await trackedFetch("/api/me/preferences", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+      if (epoch !== epochRef.current) return true;
       if (!res.ok) {
         setSyncError("보조 설정을 서버에 저장하지 못했어요.");
+        return false;
       }
+      return true;
     } catch {
-      setSyncError("보조 설정을 서버에 저장하지 못했어요.");
+      if (epoch === epochRef.current) setSyncError("보조 설정을 서버에 저장하지 못했어요.");
+      return false;
     }
   }, []);
 
@@ -359,7 +387,10 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     (next: UserPreferencesPayload) => {
       if (!authRef.current) return;
       if (prefsTimerRef.current) clearTimeout(prefsTimerRef.current);
+      prefsFlushRef.current = () => pushPreferences(next);
       prefsTimerRef.current = setTimeout(() => {
+        prefsTimerRef.current = null;
+        prefsFlushRef.current = null;
         void pushPreferences(next);
       }, 400);
     },
@@ -367,20 +398,26 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
   );
 
   const pullFromServer = useCallback(async (): Promise<AuthActionResult> => {
+    const epoch = epochRef.current;
+    const stale: AuthActionResult = { ok: false, error: "로그아웃돼서 서버 데이터를 불러오지 않았어요." };
     try {
       const [appRes, prefsRes] = await Promise.all([
         fetch("/api/app-data", { cache: "no-store" }),
         fetch("/api/me/preferences", { cache: "no-store" }).catch(() => null),
       ]);
+      if (epoch !== epochRef.current) return stale;
       if (!appRes.ok) {
         const msg = await readErrorMessage(appRes, "서버 데이터를 불러오지 못했어요.");
         setSyncError(msg);
         return { ok: false, error: msg };
       }
       const serverData = (await appRes.json()) as AppData;
+      const prefs =
+        prefsRes && prefsRes.ok ? ((await prefsRes.json()) as Partial<UserPreferencesPayload>) : null;
+      // 본문을 읽는 동안 로그아웃됐다면 지운 데이터를 되살리지 않는다
+      if (epoch !== epochRef.current) return stale;
       setData(serverData);
-      if (prefsRes && prefsRes.ok) {
-        const prefs = (await prefsRes.json()) as Partial<UserPreferencesPayload>;
+      if (prefs) {
         setFixedExpenses(Array.isArray(prefs.fixedExpenses) ? prefs.fixedExpenses : []);
         setMonthlyBudgets(prefs.monthlyBudgets && typeof prefs.monthlyBudgets === "object" ? prefs.monthlyBudgets : {});
         setSavedGoals(prefs.savedGoals && typeof prefs.savedGoals === "object" ? prefs.savedGoals : {});
@@ -389,6 +426,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       setSyncError(null);
       return { ok: true };
     } catch {
+      if (epoch !== epochRef.current) return stale;
       const msg = "서버와 연결하지 못했어요.";
       setSyncError(msg);
       return { ok: false, error: msg };
@@ -396,22 +434,27 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const uploadAppData = useCallback(async (payload: AppData): Promise<AuthActionResult> => {
+    const epoch = epochRef.current;
+    const stale: AuthActionResult = { ok: false, error: "로그아웃돼서 서버에 올리지 않았어요." };
     try {
-      const res = await fetch("/api/app-data", {
+      const res = await trackedFetch("/api/app-data", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+      if (epoch !== epochRef.current) return stale;
       if (!res.ok) {
         const msg = await readErrorMessage(res, "서버에 데이터를 올리지 못했어요.");
         setSyncError(msg);
         return { ok: false, error: msg };
       }
       const synced = (await res.json()) as AppData;
+      if (epoch !== epochRef.current) return stale;
       setData(synced);
       setSyncError(null);
       return { ok: true };
     } catch {
+      if (epoch !== epochRef.current) return stale;
       const msg = "서버와 연결하지 못했어요.";
       setSyncError(msg);
       return { ok: false, error: msg };
@@ -429,6 +472,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
   // 앱 시작 시 서버 세션 확인 → 로그인 상태면 서버 데이터 불러오기
   useEffect(() => {
     let active = true;
+    const epoch = epochRef.current;
     fetch("/api/auth/session", { cache: "no-store" })
       .then((res) =>
         res.ok
@@ -436,7 +480,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
           : null,
       )
       .then(async (session) => {
-        if (!active || !session) return;
+        if (!active || !session || epoch !== epochRef.current) return;
         setServerConfigured(session.serverConfigured);
         setAuthenticated(session.authenticated);
         setUser(session.user);
@@ -469,6 +513,8 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
         authRef.current = true;
         setUser(payload.user);
         setSyncError(null);
+        // 처음 안내가 남아 있으면 '새로 시작'이 이 계정의 서버 데이터를 빈 데이터로 덮어쓸 수 있어서 닫는다
+        setOnboarded(true);
         if (uploadLocal) {
           await uploadAppData(dataRef.current);
           await pushPreferences(prefsRef.current);
@@ -521,12 +567,62 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     [pullFromServer, pushPreferences, uploadAppData],
   );
 
-  const logout = useCallback(async () => {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+  /** 예약된 저장 타이머를 취소한다. 다음 계정으로 저장 요청이 나가지 않게 로그아웃·탈퇴 때 쓴다 */
+  const cancelScheduledSaves = useCallback(() => {
+    if (profileTimerRef.current) clearTimeout(profileTimerRef.current);
+    if (prefsTimerRef.current) clearTimeout(prefsTimerRef.current);
+    profileTimerRef.current = null;
+    prefsTimerRef.current = null;
+    profileFlushRef.current = null;
+    prefsFlushRef.current = null;
+  }, []);
+
+  /** 서버 세션이 끝난 뒤의 공통 정리. 기기 데이터는 건드리지 않는다 */
+  const endSession = useCallback(() => {
+    epochRef.current += 1;
+    authRef.current = false;
+    cancelScheduledSaves();
     setAuthenticated(false);
     setUser(null);
     setSyncError(null);
-  }, []);
+  }, [cancelScheduledSaves]);
+
+  const logout = useCallback(async (): Promise<AuthActionResult> => {
+    // 예약된 저장을 타이머를 기다리지 않고 먼저 보내 본다
+    const pending = [profileFlushRef.current, prefsFlushRef.current].filter((f) => f !== null);
+    cancelScheduledSaves();
+    const results = await Promise.all(pending.map((flush) => flush()));
+    const unsaved = hasUnsavedChanges({
+      syncError: syncErrorRef.current,
+      flushFailed: results.includes(false),
+      inFlight: inflight.count,
+    });
+    if (unsaved && !window.confirm(LOGOUT_UNSAVED_MESSAGE)) {
+      return { ok: false, error: "로그아웃을 취소했어요." };
+    }
+
+    // 쿠키가 안 지워졌는데 데이터만 지우면 새로고침 때 빈 데이터로 다시 로그인되니, 실패하면 아무것도 바꾸지 않는다
+    try {
+      const res = await fetch("/api/auth/logout", { method: "POST" });
+      if (!res.ok) throw new Error("logout failed");
+    } catch {
+      return { ok: false, error: "로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요." };
+    }
+
+    endSession();
+    const emptyData = createSignedOutData();
+    const emptyPrefsValue = createEmptyPreferences();
+    dataRef.current = emptyData;
+    prefsRef.current = emptyPrefsValue;
+    setData(emptyData);
+    setFixedExpenses(emptyPrefsValue.fixedExpenses);
+    setMonthlyBudgets(emptyPrefsValue.monthlyBudgets);
+    setSavedGoals(emptyPrefsValue.savedGoals);
+    setExcludedCategories(emptyPrefsValue.excludedCategories);
+    // 다음 사람이 첫 방문처럼 처음 안내를 보게 한다
+    setOnboarded(false);
+    return { ok: true };
+  }, [cancelScheduledSaves, endSession]);
 
   const deleteAccount = useCallback(async (): Promise<AuthActionResult> => {
     try {
@@ -534,34 +630,45 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       if (!res.ok && res.status !== 204) {
         return { ok: false, error: await readErrorMessage(res, "계정 탈퇴를 처리하지 못했어요.") };
       }
-      setAuthenticated(false);
-      setUser(null);
-      setSyncError(null);
+      // 탈퇴하면 이 기기의 데이터가 유일한 사본이라 지우지 않는다
+      endSession();
       return { ok: true };
     } catch {
       return { ok: false, error: "서버에 연결할 수 없어요." };
     }
-  }, []);
+  }, [endSession]);
 
   const syncProfile = useCallback((patch: { userName?: string; budget?: number }) => {
     if (!authRef.current) return;
     if (profileTimerRef.current) clearTimeout(profileTimerRef.current);
+    const send = async (): Promise<boolean> => {
+      const epoch = epochRef.current;
+      try {
+        const res = await trackedFetch("/api/me", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        });
+        if (res.ok) {
+          const updated = (await res.json()) as AuthUser;
+          if (epoch !== epochRef.current) return true;
+          setUser(updated);
+          setSyncError(null);
+          return true;
+        }
+        const message = await readErrorMessage(res, "프로필 저장에 실패했어요.");
+        if (epoch === epochRef.current) setSyncError(message);
+        return false;
+      } catch {
+        if (epoch === epochRef.current) setSyncError("서버와 동기화하지 못했어요.");
+        return false;
+      }
+    };
+    profileFlushRef.current = send;
     profileTimerRef.current = setTimeout(() => {
-      fetch("/api/me", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      })
-        .then(async (res) => {
-          if (res.ok) {
-            const updated = (await res.json()) as AuthUser;
-            setUser(updated);
-            setSyncError(null);
-          } else {
-            setSyncError(await readErrorMessage(res, "프로필 저장에 실패했어요."));
-          }
-        })
-        .catch(() => setSyncError("서버와 동기화하지 못했어요."));
+      profileTimerRef.current = null;
+      profileFlushRef.current = null;
+      void send();
     }, 350);
   }, []);
 
@@ -581,7 +688,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     setData((prev) => ({ ...prev, events: [...prev.events, event] }));
 
     if (authRef.current) {
-      fetch("/api/events", {
+      trackedFetch("/api/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(toEventBody(event)),
@@ -620,7 +727,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       if (authRef.current && updatedEvent) {
         const target = updatedEvent as CalendarEvent;
         if (UUID_PATTERN.test(id)) {
-          fetch(`/api/events/${encodeURIComponent(id)}`, {
+          trackedFetch(`/api/events/${encodeURIComponent(id)}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(toEventBody(target)),
@@ -646,7 +753,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     }));
 
     if (authRef.current && UUID_PATTERN.test(id)) {
-      fetch(`/api/events/${encodeURIComponent(id)}`, { method: "DELETE" })
+      trackedFetch(`/api/events/${encodeURIComponent(id)}`, { method: "DELETE" })
         .then(async (res) => {
           if (!res.ok && res.status !== 404) {
             setSyncError(await readErrorMessage(res, "일정 삭제가 서버에 반영되지 않았어요."));
@@ -667,7 +774,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     setData((prev) => ({ ...prev, transactions: [...prev.transactions, tx] }));
 
     if (authRef.current) {
-      fetch("/api/transactions", {
+      trackedFetch("/api/transactions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(toTransactionBody(input)),
@@ -705,7 +812,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       if (authRef.current && updatedTx) {
         const target = updatedTx as Transaction;
         if (UUID_PATTERN.test(id)) {
-          fetch(`/api/transactions/${encodeURIComponent(id)}`, {
+          trackedFetch(`/api/transactions/${encodeURIComponent(id)}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(toTransactionBody(target)),
@@ -733,7 +840,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     }));
 
     if (authRef.current && UUID_PATTERN.test(id)) {
-      fetch(`/api/transactions/${encodeURIComponent(id)}`, { method: "DELETE" })
+      trackedFetch(`/api/transactions/${encodeURIComponent(id)}`, { method: "DELETE" })
         .then(async (res) => {
           if (!res.ok && res.status !== 404) {
             setSyncError(await readErrorMessage(res, "지출 삭제가 서버에 반영되지 않았어요."));
@@ -937,6 +1044,11 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     (options: OnboardingOptions) => {
       setOnboarded(true);
       if (options.mode === "sample") {
+        // 로그아웃으로 비운 기기에서는 보여줄 샘플이 없으니 새로 만든다
+        const current = dataRef.current;
+        if (!authRef.current && current.transactions.length === 0 && current.events.length === 0) {
+          setData(createMockData(today));
+        }
         return;
       }
       const imported: Transaction[] = (options.transactions ?? []).map((input) => ({
@@ -959,7 +1071,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
         void pushPreferences(emptyPrefs);
       }
     },
-    [emptyPrefs, pushPreferences, uploadAppData],
+    [emptyPrefs, pushPreferences, today, uploadAppData],
   );
 
   const reopenOnboarding = useCallback(() => {
