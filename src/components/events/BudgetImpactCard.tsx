@@ -1,12 +1,12 @@
 "use client";
 
 import { IconArrowRight, IconHistory } from "@tabler/icons-react";
-import type { EventPrediction } from "@/lib/types";
+import type { EventPrediction } from "@planny/core/types";
 import { useAppData } from "@/lib/store";
-import { monthKey } from "@/lib/date";
-import { formatSignedWon, formatWon } from "@/lib/format";
-import { computeMonthForecast } from "@/lib/forecast";
-import { buildSuggestions } from "@/lib/suggestions";
+import { monthKey } from "@planny/core/date";
+import { formatSignedWon, formatWon } from "@planny/core/format";
+import { computeMonthForecast } from "@planny/core/forecast";
+import { buildSuggestions } from "@planny/core/suggestions";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge, statusMessage } from "@/components/ui/StatusBadge";
 import { EventBudgetWhatIf, eventBudgetCategories } from "./EventBudgetWhatIf";

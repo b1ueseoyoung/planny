@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { AppData, CalendarEvent, EventPrediction } from "../src/lib/types";
-import { parseExpenseText } from "../src/lib/expense-paste";
-import { extractCreateEventText } from "../src/lib/assistant/engine";
+import type { AppData, CalendarEvent, EventPrediction } from "@planny/core/types";
+import { parseExpenseText } from "@planny/core/expense-paste";
+import { extractCreateEventText } from "@planny/core/assistant/engine";
 import { respondToChat } from "../src/lib/assistant";
-import { exportEventsToIcs, parseIcsEvents } from "../src/lib/ics";
-import { expandRecurringPrediction } from "../src/lib/recurrence";
+import { exportEventsToIcs, parseIcsEvents } from "@planny/core/ics";
+import { expandRecurringPrediction } from "@planny/core/recurrence";
 
 test("한국 카드 승인 문자 여러 건에서 날짜·가맹점·금액·카테고리·같은 날 일정을 자동 추출하고 취소 건은 제외한다", () => {
   const events: Pick<CalendarEvent, "id" | "title" | "startDate" | "endDate" | "location">[] = [

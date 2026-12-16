@@ -27,10 +27,10 @@ import type {
   MonthlyGoals,
   PredictionSource,
   Transaction,
-} from "./types";
-import { createMockData } from "./mock-data";
-import { todayISO } from "./date";
-import { createEmptyPreferences, createSignedOutData, hasUnsavedChanges } from "./session-reset";
+} from "@planny/core/types";
+import { createMockData } from "@planny/core/mock-data";
+import { todayISO } from "@planny/core/date";
+import { createEmptyPreferences, createSignedOutData, hasUnsavedChanges } from "@planny/core/session-reset";
 
 const STORAGE_KEY = "calendar-ai:data:v1";
 const FIXED_EXPENSES_KEY = "planny:fixed-expenses:v1";

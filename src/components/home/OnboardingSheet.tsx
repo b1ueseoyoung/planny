@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { IconCalendarDollar, IconCheck, IconSparkles, IconUpload } from "@tabler/icons-react";
-import { parseCardCsv, type ParsedCsvTransaction } from "@/lib/csv-import";
+import { parseCardCsv, type ParsedCsvTransaction } from "@planny/core/csv-import";
 import { useAppData } from "@/lib/store";
 import { Button } from "@/components/ui/Button";
 

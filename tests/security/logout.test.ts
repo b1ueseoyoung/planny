@@ -5,7 +5,7 @@ import {
   createSignedOutData,
   hasUnsavedChanges,
   resolveUploadLocal,
-} from "../../src/lib/session-reset";
+} from "@planny/core/session-reset";
 
 test("로그아웃 뒤 앱 데이터는 거래와 일정이 비고 이름은 '나', 예산은 기본값이에요", () => {
   assert.deepEqual(createSignedOutData(), { userName: "나", budget: 1_200_000, transactions: [], events: [] });

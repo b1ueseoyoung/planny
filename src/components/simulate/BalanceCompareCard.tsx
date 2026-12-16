@@ -1,5 +1,5 @@
-import type { MonthForecast, MonthKey } from "@/lib/types";
-import { formatSignedWon, formatWon } from "@/lib/format";
+import type { MonthForecast, MonthKey } from "@planny/core/types";
+import { formatSignedWon, formatWon } from "@planny/core/format";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge, statusMessage } from "@/components/ui/StatusBadge";
 

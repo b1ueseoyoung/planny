@@ -1,5 +1,5 @@
-import type { Category, PredictRequest } from "../../src/lib/types";
-import type { UnderstoodEvent } from "../../src/lib/predict/types";
+import type { Category, PredictRequest } from "@planny/core/types";
+import type { UnderstoodEvent } from "@planny/core/predict/types";
 
 export interface ItemExpectation {
   id: string;

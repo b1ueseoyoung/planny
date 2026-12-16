@@ -2,7 +2,7 @@
 // 숫자와 계산은 절대 AI에게 맡기지 않고, engine.ts가 계산한 facts만 전달한다.
 import Anthropic from "@anthropic-ai/sdk";
 import { GoogleGenAI } from "@google/genai";
-import type { ChatTurn, ComputedAnswer } from "./types";
+import type { ChatTurn, ComputedAnswer } from "@planny/core/assistant/types";
 
 const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash"];
 const CLAUDE_MODEL = "claude-opus-5-5";

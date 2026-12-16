@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { AppData, HistorySummary } from "../src/lib/types";
-import { buildHistorySummary } from "../src/lib/history";
-import { calibrationFactor, estimateCosts } from "../src/lib/predict/estimate";
+import type { AppData, HistorySummary } from "@planny/core/types";
+import { buildHistorySummary } from "@planny/core/history";
+import { calibrationFactor, estimateCosts } from "@planny/core/predict/estimate";
 import { parsePredictRequest } from "../src/lib/predict/request";
 import { buildUserMessage, minimizeHistoryForPrompt } from "../src/lib/predict/schema";
-import type { UnderstoodEvent } from "../src/lib/predict/types";
-import { answerQuestion, buildStarterQuestions } from "../src/lib/assistant/engine";
+import type { UnderstoodEvent } from "@planny/core/predict/types";
+import { answerQuestion, buildStarterQuestions } from "@planny/core/assistant/engine";
 import { respondToChat } from "../src/lib/assistant";
 import { parseChatRequest } from "../src/lib/assistant/request";
 import { generateAiInsightsSummary, parseInsightsAiRequest } from "../src/lib/insights-ai";

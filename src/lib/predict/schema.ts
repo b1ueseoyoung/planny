@@ -1,13 +1,13 @@
 // AI(Gemini·Claude)가 공통으로 쓰는 응답 형식, 프롬프트, 응답 정리 함수
 // TODO: 예상 vs 실제 지출을 모아서 프롬프트와 예시(examples.ts) 다듬기
 import * as z from "zod/v4";
-import { CATEGORIES, EVENT_TYPES, type PredictRequest } from "../types";
-import { CATEGORY_LABEL } from "../categories";
-import { formatDateKo, parseISODate, toISODate } from "../date";
-import type { UnderstoodEvent } from "./types";
-import { cleanPeople } from "./people";
+import { CATEGORIES, EVENT_TYPES, type PredictRequest } from "@planny/core/types";
+import { CATEGORY_LABEL } from "@planny/core/categories";
+import { formatDateKo, parseISODate, toISODate } from "@planny/core/date";
+import type { UnderstoodEvent } from "@planny/core/predict/types";
+import { cleanPeople } from "@planny/core/predict/people";
 import { formatPromptExamples } from "./examples";
-import { applyExplicitCosts } from "./explicit-costs";
+import { applyExplicitCosts } from "@planny/core/predict/explicit-costs";
 
 /** AI가 반드시 이 모양의 JSON으로 답하게 하는 스키마 (UnderstoodEvent와 같은 모양) */
 export const UnderstoodEventSchema = z.object({

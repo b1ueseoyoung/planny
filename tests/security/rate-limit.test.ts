@@ -7,11 +7,11 @@ import {
   getClientAddress,
   readLimitEnv,
 } from "../../src/lib/api/rate-limit";
-import { buildHistorySummary } from "../../src/lib/history";
+import { buildHistorySummary } from "@planny/core/history";
 import { respondToChat } from "../../src/lib/assistant";
 import { predictEvent } from "../../src/lib/predict";
 import { generateAiInsightsSummary } from "../../src/lib/insights-ai";
-import type { AppData } from "../../src/lib/types";
+import type { AppData } from "@planny/core/types";
 
 function req(xff?: string): Request {
   return new Request("http://localhost/api/x", { headers: xff === undefined ? {} : { "x-forwarded-for": xff } });

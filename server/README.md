@@ -1,6 +1,6 @@
 # Planny 서버
 
-Planny의 API 서버입니다. 가입과 로그인, 내 정보(이름, 한 달 예산), 일정(AI 예측 결과 포함), 거래, 내 데이터 전체 내보내기와 바꾸기를 맡습니다. JSON 모양은 프론트의 `src/lib/types.ts`와 같습니다.
+Planny의 API 서버입니다. 가입과 로그인, 내 정보(이름, 한 달 예산), 일정(AI 예측 결과 포함), 거래, 내 데이터 전체 내보내기와 바꾸기를 맡습니다. JSON 모양은 프론트의 `packages/core/src/types.ts`와 같습니다.
 
 - Java 25, Spring Boot 4.2, PostgreSQL 19
 - 아직 프론트와는 연결하지 않았습니다. 프론트는 지금처럼 localStorage를 씁니다.
@@ -160,7 +160,7 @@ docker run -p 8080:8080 \
 ## 지킬 것
 
 - 한 번 main에 들어간 마이그레이션 파일은 고치지 않습니다. 스키마를 바꿀 때는 `V2__설명.sql`처럼 새 파일을 추가합니다.
-- `src/lib/types.ts`가 바뀌면 서버의 요청, 응답 record도 함께 맞춥니다.
+- `packages/core/src/types.ts`가 바뀌면 서버의 요청, 응답 record도 함께 맞춥니다.
 - 새 패키지를 만들면 `package-info.java`에 `@NullMarked`를 붙입니다. null일 수 있는 값은 `@Nullable`로 표시합니다.
 - PostgreSQL 버전을 올릴 때는 `compose.yaml`과 테스트의 `TestcontainersConfiguration`을 같이 바꿉니다.
 - 비밀번호, 토큰, 키는 코드, 응답, 로그에 남기지 않습니다. 이메일이나 거래 내용 같은 값도 마찬가지라서, DB 제약 위반은 제약 이름과 SQLState만 남기고 pgjdbc의 `logServerErrorDetail`은 끈 채로 둡니다.

@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { CATEGORIES, type CalendarEvent, type Category, type ISODate, type Transaction } from "@/lib/types";
-import { CATEGORY_LABEL } from "@/lib/categories";
-import { MAX_DATE, MIN_DATE, isSupportedDate } from "@/lib/date";
+import { CATEGORIES, type CalendarEvent, type Category, type ISODate, type Transaction } from "@planny/core/types";
+import { CATEGORY_LABEL } from "@planny/core/categories";
+import { MAX_DATE, MIN_DATE, isSupportedDate } from "@planny/core/date";
 import { Button } from "@/components/ui/Button";
 
 const MAX_AMOUNT = 100_000_000;

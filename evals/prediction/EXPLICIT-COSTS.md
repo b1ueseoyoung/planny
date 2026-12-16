@@ -25,7 +25,7 @@
 
 `applyExplicitCosts`를 규칙 예측과 AI 응답 정리에 모두 적용해요.
 내부 항목의 `amountSource: "user"`로 명시 금액을 구분해서 `estimateCosts`의 과거 평균이 덮지 않게 해요.
-이 내부 표시는 저장되는 `EventPrediction`에는 넣지 않아요. 공용 `src/lib/types.ts`는 변경하지 않았어요.
+이 내부 표시는 저장되는 `EventPrediction`에는 넣지 않아요. 공용 `packages/core/src/types.ts`는 변경하지 않았어요.
 AI 응답 정리는 모의 응답으로 테스트했으며 이 변경에서 외부 AI API를 추가 호출하지 않았어요.
 
 ## 지원 범위

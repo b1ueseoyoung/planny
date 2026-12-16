@@ -1,8 +1,8 @@
 import { Card } from "@/components/ui/Card";
-import { formatDateKo } from "@/lib/date";
-import { formatWon } from "@/lib/format";
-import { findSimilar } from "@/lib/predict/similar";
-import type { EventPrediction, HistorySummary } from "@/lib/types";
+import { formatDateKo } from "@planny/core/date";
+import { formatWon } from "@planny/core/format";
+import { findSimilar } from "@planny/core/predict/similar";
+import type { EventPrediction, HistorySummary } from "@planny/core/types";
 
 export function SimilarPastEvents({
   prediction,

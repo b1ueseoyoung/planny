@@ -42,7 +42,7 @@ jobs:
         run: npm test
 
       - name: 타입 검사
-        run: npx next typegen && npx tsc --noEmit
+        run: npx next typegen && npx tsc --noEmit && npm run typecheck:core
 
       - name: ESLint
         run: npm run lint

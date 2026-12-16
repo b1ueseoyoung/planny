@@ -3,8 +3,8 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SimilarPastEvents } from "../src/components/events/SimilarPastEvents";
-import { buildHistorySummary } from "../src/lib/history";
-import type { AppData, CalendarEvent, EventPrediction } from "../src/lib/types";
+import { buildHistorySummary } from "@planny/core/history";
+import type { AppData, CalendarEvent, EventPrediction } from "@planny/core/types";
 
 const today = "2026-12-04";
 const prediction: EventPrediction = {

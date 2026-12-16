@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { IconAlertTriangle, IconBell, IconChevronRight, IconX } from "@tabler/icons-react";
-import type { AlertSeverity, SmartAlert } from "@/lib/alerts";
+import type { AlertSeverity, SmartAlert } from "@planny/core/alerts";
 
 const DISMISSED_KEY = "planny:dismissed-alerts:v1";
 

@@ -1,10 +1,10 @@
 import { IconAlertTriangle, IconMapPin, IconSparkles, IconUsers } from "@tabler/icons-react";
-import type { EventPrediction, ISODate, PredictResponse } from "@/lib/types";
-import { addDays, diffDays, formatRangeKo, isSupportedDate, MAX_DATE, MIN_DATE } from "@/lib/date";
-import { formatWon } from "@/lib/format";
-import { predictionTotal } from "@/lib/forecast";
-import { tangibleLabel } from "@/lib/home-summary";
-import { CATEGORY_LABEL, EVENT_TYPE_LABEL } from "@/lib/categories";
+import type { EventPrediction, ISODate, PredictResponse } from "@planny/core/types";
+import { addDays, diffDays, formatRangeKo, isSupportedDate, MAX_DATE, MIN_DATE } from "@planny/core/date";
+import { formatWon } from "@planny/core/format";
+import { predictionTotal } from "@planny/core/forecast";
+import { tangibleLabel } from "@planny/core/home-summary";
+import { CATEGORY_LABEL, EVENT_TYPE_LABEL } from "@planny/core/categories";
 import { Card } from "@/components/ui/Card";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 

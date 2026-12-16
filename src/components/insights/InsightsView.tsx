@@ -2,14 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { useAppData } from "@/lib/store";
-import { CATEGORY_LABEL } from "@/lib/categories";
+import { CATEGORY_LABEL } from "@planny/core/categories";
 import {
   buildInsights,
   buildMonthComparison,
   buildMonthlyTrend,
   buildNarrativeSummary,
   buildPredictionAccuracy,
-} from "@/lib/insights";
+} from "@planny/core/insights";
 import type { InsightsAiResponse } from "@/lib/insights-ai";
 import { Card } from "@/components/ui/Card";
 import { SummaryCard } from "./SummaryCard";

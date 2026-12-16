@@ -1,6 +1,6 @@
-import type { InsightReport } from "@/lib/insights";
-import { WEEKDAYS_KO } from "@/lib/date";
-import { formatCompact, formatWon } from "@/lib/format";
+import type { InsightReport } from "@planny/core/insights";
+import { WEEKDAYS_KO } from "@planny/core/date";
+import { formatCompact, formatWon } from "@planny/core/format";
 import { Card, CardTitle } from "@/components/ui/Card";
 
 const BAR_MAX_PX = 96;

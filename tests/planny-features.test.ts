@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isSupportedDate } from "../src/lib/date";
-import { computeMonthForecast, dailySpend, fixedExpenseDateInMonth } from "../src/lib/forecast";
-import { budgetStreak, nextRecurringDateAfter, upcomingPayments, weekLabelKo } from "../src/lib/home-summary";
-import { parseCardCsv, SAMPLE_CSV } from "../src/lib/csv-import";
-import { parseBackupJson, serializeBackup } from "../src/lib/backup-json";
-import { buildInsights, buildMonthComparison, buildNarrativeSummary, buildPredictionAccuracy } from "../src/lib/insights";
-import { buildQuickSearchChips, searchAppData } from "../src/lib/search";
-import { buildSuggestions } from "../src/lib/suggestions";
-import type { AppData, FixedExpense, Transaction } from "../src/lib/types";
+import { isSupportedDate } from "@planny/core/date";
+import { computeMonthForecast, dailySpend, fixedExpenseDateInMonth } from "@planny/core/forecast";
+import { budgetStreak, nextRecurringDateAfter, upcomingPayments, weekLabelKo } from "@planny/core/home-summary";
+import { parseCardCsv, SAMPLE_CSV } from "@planny/core/csv-import";
+import { parseBackupJson, serializeBackup } from "@planny/core/backup-json";
+import { buildInsights, buildMonthComparison, buildNarrativeSummary, buildPredictionAccuracy } from "@planny/core/insights";
+import { buildQuickSearchChips, searchAppData } from "@planny/core/search";
+import { buildSuggestions } from "@planny/core/suggestions";
+import type { AppData, FixedExpense, Transaction } from "@planny/core/types";
 
 function makeData(transactions: Transaction[] = [], budget = 1_000_000): AppData {
   return { userName: "나", budget, transactions, events: [] };

@@ -71,30 +71,35 @@ src/
 │  ├─ layout/                 앱 틀, 하단 탭, 테마 동기화
 │  ├─ ui/                     공용 UI (Card, Button, PageHeader, StatusBadge, CategoryIcon)
 │  └─ home/ events/ insights/ chat/ simulate/ search/ settings/ auth/   화면별 컴포넌트
-└─ lib/
-   ├─ types.ts                ★ 공용 타입 (모듈 사이 약속, server/ DTO와 동기화)
+└─ lib/                       웹에서만 쓰는 코드 (브라우저 저장소, 쿠키, AI 키)
    ├─ store.tsx               앱 데이터 상태 + localStorage 저장 + 온보딩 + BFF/보조 설정 자동 동기화
    ├─ server-bff.ts           서버 전용 httpOnly 쿠키 JWT 관리 및 자동 갱신
-   ├─ forecast.ts             월말 예상 잔액·고정 지출·달별 예산 계산 (돈 계산은 전부 여기)
-   ├─ alerts.ts               예산 경고·임박 일정·고정 지출·미기록 일정 스마트 알림 계산
-   ├─ suggestions.ts          예산 조정 제안 (제외 카테고리 반영)
-   ├─ insights.ts             소비 패턴 분석 (30일/3개월·전월 비교·6개월 추이·예측 정확도)
    ├─ insights-ai.ts          집계 지표 기반 AI 소비 코칭 (규칙 폴백)
-   ├─ assistant/              AI 소비·일정 챗봇 (결정론적 계산 엔진 + 원클릭 일정 등록 + 선택적 LLM 다듬기)
-   ├─ expense-paste.ts        한국 카드 승인 문자·영수증 붙여넣기 파서 (같은 날 일정 자동 연결)
-   ├─ ics.ts                  구글·애플 캘린더 .ics 가져오기·내보내기
-   ├─ recurrence.ts           반복 일정 전개 (매주·격주·매달)
-   ├─ split.ts                일정 더치페이(N빵) 정산 계산 및 공유 문구 생성
-   ├─ home-summary.ts         홈 요약 (이번 주, 연속 기록, 다가오는 지출, 카테고리별 전망)
-   ├─ csv-import.ts           한국어 카드/은행 내역 CSV 파서·자동 분류·중복 제외
-   ├─ csv-export.ts           엑셀 호환 UTF-8 BOM 지출 내역 CSV 내보내기
-   ├─ backup-json.ts          Zod 검증 기반 JSON 백업/복원
    ├─ theme.ts                화면 테마(시스템, 다크, 라이트) 저장과 적용
-   ├─ history.ts              AI에 넘길 과거 소비 요약 (일수·예측 편차 보정 포함)
-   ├─ mock-data.ts            샘플 데이터 (오늘 기준으로 생성)
    ├─ api.ts                  브라우저 → /api/predict 호출
-   ├─ predict/                문장 이해(Gemini·Claude 캐싱·규칙) + 기간/인원/편차 보정 금액 추정
-   └─ categories.ts, date.ts, format.ts   이름표, 날짜, 금액 표시
+   ├─ assistant/              챗봇 진입점과 선택적 LLM 다듬기
+   ├─ predict/                예측 진입점, 문장 이해(Gemini·Claude 캐싱), AI 프롬프트와 응답 검증
+   └─ api/, bff/              요청 제한, 본문 크기 제한, 토큰 갱신
+
+packages/core/src/            웹과 모바일 앱이 같이 쓰는 순수 로직. `@planny/core/…`로 불러온다
+├─ types.ts                ★ 공용 타입 (모듈 사이 약속, server/ DTO와 동기화)
+├─ forecast.ts             월말 예상 잔액·고정 지출·달별 예산 계산 (돈 계산은 전부 여기)
+├─ alerts.ts               예산 경고·임박 일정·고정 지출·미기록 일정 스마트 알림 계산
+├─ suggestions.ts          예산 조정 제안 (제외 카테고리 반영)
+├─ insights.ts             소비 패턴 분석 (30일/3개월·전월 비교·6개월 추이·예측 정확도)
+├─ expense-paste.ts        한국 카드 승인 문자·영수증 붙여넣기 파서 (같은 날 일정 자동 연결)
+├─ ics.ts                  구글·애플 캘린더 .ics 가져오기·내보내기
+├─ recurrence.ts           반복 일정 전개 (매주·격주·매달)
+├─ split.ts                일정 더치페이(N빵) 정산 계산 및 공유 문구 생성
+├─ home-summary.ts         홈 요약 (이번 주, 연속 기록, 다가오는 지출, 카테고리별 전망)
+├─ csv-import.ts           한국어 카드/은행 내역 CSV 파서·자동 분류·중복 제외
+├─ csv-export.ts           엑셀 호환 UTF-8 BOM 지출 내역 CSV 내보내기
+├─ backup-json.ts          Zod 검증 기반 JSON 백업/복원
+├─ history.ts              AI에 넘길 과거 소비 요약 (일수·예측 편차 보정 포함)
+├─ mock-data.ts            샘플 데이터 (오늘 기준으로 생성)
+├─ categories.ts, date.ts, format.ts   이름표, 날짜, 금액 표시
+├─ assistant/              챗봇의 결정론적 계산 엔진 (원클릭 일정 등록 포함)
+└─ predict/                규칙 기반 문장 이해 + 기간/인원/편차 보정 금액 추정
 ```
 
 ## 데이터 흐름
@@ -114,6 +119,7 @@ src/
 npm test              # 전체 단위·회귀 테스트
 npx tsc --noEmit      # TypeScript 타입 검사
 npm run lint          # ESLint
+npm run typecheck:core # 공용 로직이 브라우저·Node 전용 기능을 안 쓰는지 검사
 npm run build         # Next.js 프로덕션 빌드
 ```
 
@@ -126,14 +132,14 @@ npm run build         # Next.js 프로덕션 빌드
 | 화면 | `/` (`components/home/`), `/insights`, `/simulate` | `/events/new`, `/events/[id]` (`components/events/`), `/settings`, `/login` |
 | 로직 | `forecast.ts`, `suggestions.ts`, `insights.ts`, `home-summary.ts`, `mock-data.ts` | `predict/*`, `app/api/*`, `history.ts`, `api.ts`, `server-bff.ts` |
 
-- `lib/types.ts`는 양쪽이 다 쓰는 약속이에요. 필드를 바꿀 땐 서로 말하고 같이 맞춰 주세요.
+- `packages/core/src/types.ts`는 양쪽이 다 쓰는 약속이에요. 필드를 바꿀 땐 서로 말하고 같이 맞춰 주세요.
 - `components/ui/`, `globals.css`(색상), `lib/theme.ts`(화면 테마)도 함께 쓰는 곳이에요.
 - 서버(`server/`)는 `C: 서버` 라벨로 따로 관리해요.
 
 ## 개발 규칙
 
 - 브랜치, 커밋 메시지, PR, 라벨 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있어요.
-- 날짜는 `'YYYY-MM-DD'`, 월은 `'YYYY-MM'` 문자열로 다뤄요 (`lib/date.ts`).
+- 날짜는 `'YYYY-MM-DD'`, 월은 `'YYYY-MM'` 문자열로 다뤄요 (`packages/core/src/date.ts`).
 - 색은 hex 대신 토큰 클래스를 써요: `bg-surface`, `bg-surface-2`, `text-ink`, `text-ink-2`, `text-muted`, `bg-primary-fill`, `text-on-primary` 등 (`globals.css`). 다크가 기본이고, 설정에서 테마를 바꾸면 토큰 값만 바뀌어요 (`lib/theme.ts`).
 - 예산 상태(여유·빠듯·초과)는 색만으로 보여주지 않고 `StatusBadge`(아이콘 + 글자)를 써요.
 - Next.js 16은 예전 버전과 다른 점이 많아요. 헷갈리면 `node_modules/next/dist/docs/`를 먼저 확인해요 (`AGENTS.md` 참고).

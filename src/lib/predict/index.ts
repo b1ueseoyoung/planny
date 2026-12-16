@@ -1,12 +1,12 @@
 // 서버 전용: 일정 예측 진입점.
 // 1) 문장 이해: Gemini · Claude · 규칙 중 하나 (AI_PROVIDER로 고르거나, 키가 있는 쪽을 자동으로)
 // 2) 금액: estimate.ts가 내 기록 우선으로 정한다 (계산은 코드)
-import type { PredictRequest, PredictResponse } from "../types";
-import type { UnderstoodEvent, Understander } from "./types";
-import { understandByRules } from "./rules";
+import type { PredictRequest, PredictResponse } from "@planny/core/types";
+import type { UnderstoodEvent, Understander } from "@planny/core/predict/types";
+import { understandByRules } from "@planny/core/predict/rules";
 import { understandWithGemini } from "./gemini";
 import { understandWithClaude } from "./claude";
-import { estimateCosts } from "./estimate";
+import { estimateCosts } from "@planny/core/predict/estimate";
 import { logAiFailure } from "../api/log-ai-error";
 
 export interface PredictStatus {

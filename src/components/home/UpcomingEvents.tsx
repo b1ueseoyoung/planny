@@ -12,11 +12,11 @@ import {
   IconUsers,
   type TablerIcon,
 } from "@tabler/icons-react";
-import type { EventType } from "@/lib/types";
+import type { EventType } from "@planny/core/types";
 import { useAppData } from "@/lib/store";
-import { dDayLabel, formatDateKo } from "@/lib/date";
-import { formatCompact } from "@/lib/format";
-import { upcomingPayments } from "@/lib/home-summary";
+import { dDayLabel, formatDateKo } from "@planny/core/date";
+import { formatCompact } from "@planny/core/format";
+import { upcomingPayments } from "@planny/core/home-summary";
 
 const EVENT_ICON: Record<EventType, TablerIcon> = {
   friends: IconUsers,

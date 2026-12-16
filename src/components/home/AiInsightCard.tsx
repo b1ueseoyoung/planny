@@ -9,11 +9,11 @@ import {
   IconSun,
   type TablerIcon,
 } from "@tabler/icons-react";
-import type { AppData, CalendarEvent, Category, ISODate, MonthForecast } from "@/lib/types";
-import { dDayLabel, monthKey } from "@/lib/date";
-import { formatCompact } from "@/lib/format";
-import { predictionTotal } from "@/lib/forecast";
-import { buildSuggestions } from "@/lib/suggestions";
+import type { AppData, CalendarEvent, Category, ISODate, MonthForecast } from "@planny/core/types";
+import { dDayLabel, monthKey } from "@planny/core/date";
+import { formatCompact } from "@planny/core/format";
+import { predictionTotal } from "@planny/core/forecast";
+import { buildSuggestions } from "@planny/core/suggestions";
 import {
   biggestUpcomingEvent,
   spendWeather,
@@ -21,7 +21,7 @@ import {
   WEATHER_LABEL,
   type SpendWeather,
   type WeekSummary,
-} from "@/lib/home-summary";
+} from "@planny/core/home-summary";
 
 const WEATHER_ICON: Record<SpendWeather, TablerIcon> = {
   clear: IconSun,

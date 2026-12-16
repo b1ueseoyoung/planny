@@ -2,11 +2,15 @@
   "name": "planny",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck:core": "tsc -p packages/core",
     "test:security": "node --import tsx --test \"tests/security/*.test.ts\"",
     "posttest": "npm run test:security",
     "eval:prediction": "node --import tsx evals/prediction/run.mts",
@@ -24,6 +28,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
     "@google/genai": "^3.9.0",
+    "@planny/core": "*",
     "@tabler/icons-react": "^3.58.0",
     "next": "16.5.1",
     "react": "19.3.1",

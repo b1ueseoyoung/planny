@@ -8,10 +8,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CASES } from "./cases";
 import { scoreCase, summarize } from "./score";
-import { understandByRules } from "../../src/lib/predict/rules";
+import { understandByRules } from "@planny/core/predict/rules";
 import { understandWithGemini } from "../../src/lib/predict/gemini";
 import { SYSTEM_PROMPT } from "../../src/lib/predict/schema";
-import type { UnderstoodEvent } from "../../src/lib/predict/types";
+import type { UnderstoodEvent } from "@planny/core/predict/types";
 import type { CaseResult, EvaluationCase } from "./types";
 
 type Provider = "rules" | "gemini";

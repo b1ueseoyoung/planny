@@ -1,10 +1,10 @@
 // POST /api/predict 요청 본문 검사. 브라우저가 보낸 값은 믿지 않고, 여기서 통과한 값만 AI와 예측 코드로 넘긴다.
-// 모양은 src/lib/types.ts의 PredictRequest와 같다 (아래 satisfies가 어긋나면 타입 오류를 낸다).
+// 모양은 packages/core/src/types.ts의 PredictRequest와 같다 (아래 satisfies가 어긋나면 타입 오류를 낸다).
 // 길이·개수 제한은 요청 하나가 AI 프롬프트를 지나치게 키우지 못하게 하려는 것이다.
 import * as z from "zod/v4";
-import { CATEGORIES, EVENT_TYPES, type PredictRequest } from "../types";
+import { CATEGORIES, EVENT_TYPES, type PredictRequest } from "@planny/core/types";
 import { isISODate } from "./schema";
-import { MAX_TEXT_LENGTH } from "./limits";
+import { MAX_TEXT_LENGTH } from "@planny/core/predict/limits";
 
 /** 지난 일정 개수. 브라우저는 최근 20개만 보낸다 (history.ts의 MAX_PAST_EVENTS) */
 const MAX_PAST_EVENTS = 20;

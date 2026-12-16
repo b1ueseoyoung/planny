@@ -1,7 +1,7 @@
 "use client";
 
-import { addMonths, formatMonthKo } from "@/lib/date";
-import type { MonthKey } from "@/lib/types";
+import { addMonths, formatMonthKo } from "@planny/core/date";
+import type { MonthKey } from "@planny/core/types";
 
 /** 이번 달 / 다음 달 고르기 */
 export function MonthToggle({

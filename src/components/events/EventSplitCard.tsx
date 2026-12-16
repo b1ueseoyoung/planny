@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { IconCheck, IconCopy, IconMinus, IconPlus, IconUsers } from "@tabler/icons-react";
-import { computeSplit, formatSplitShareText, type SplitRoundUnit } from "@/lib/split";
-import { formatWon } from "@/lib/format";
+import { computeSplit, formatSplitShareText, type SplitRoundUnit } from "@planny/core/split";
+import { formatWon } from "@planny/core/format";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 

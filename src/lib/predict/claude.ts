@@ -3,8 +3,8 @@
 // 고정 시스템 프롬프트(규칙 + 예시)는 ephemeral 프롬프트 캐싱을 적용해 반복 요청 비용을 줄인다.
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import type { PredictRequest } from "../types";
-import type { UnderstoodEvent } from "./types";
+import type { PredictRequest } from "@planny/core/types";
+import type { UnderstoodEvent } from "@planny/core/predict/types";
 import { SYSTEM_PROMPT, UnderstoodEventSchema, buildUserMessage, sanitizeUnderstood } from "./schema";
 
 const MODEL = "claude-opus-5-5";

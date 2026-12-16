@@ -2,15 +2,15 @@
 
 import { useRef, useState } from "react";
 import { IconCalendarDown, IconCalendarUp, IconCheck } from "@tabler/icons-react";
-import type { EventPrediction } from "@/lib/types";
+import type { EventPrediction } from "@planny/core/types";
 import { useAppData } from "@/lib/store";
-import { formatRangeKo } from "@/lib/date";
-import { formatWon } from "@/lib/format";
-import { predictionTotal } from "@/lib/forecast";
-import { buildHistorySummary } from "@/lib/history";
-import { exportEventsToIcs, parseIcsEvents } from "@/lib/ics";
-import { estimateCosts } from "@/lib/predict/estimate";
-import { understandByRules } from "@/lib/predict/rules";
+import { formatRangeKo } from "@planny/core/date";
+import { formatWon } from "@planny/core/format";
+import { predictionTotal } from "@planny/core/forecast";
+import { buildHistorySummary } from "@planny/core/history";
+import { exportEventsToIcs, parseIcsEvents } from "@planny/core/ics";
+import { estimateCosts } from "@planny/core/predict/estimate";
+import { understandByRules } from "@planny/core/predict/rules";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 

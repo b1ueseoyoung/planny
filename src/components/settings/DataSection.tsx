@@ -3,8 +3,8 @@
 import { useRef, useState } from "react";
 import { IconCheck, IconDownload, IconEraser, IconRotate, IconSparkles, IconTableExport, IconUpload } from "@tabler/icons-react";
 import { useAppData } from "@/lib/store";
-import { parseBackupJson, serializeBackup } from "@/lib/backup-json";
-import { exportTransactionsToCsv } from "@/lib/csv-export";
+import { parseBackupJson, serializeBackup } from "@planny/core/backup-json";
+import { exportTransactionsToCsv } from "@planny/core/csv-export";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareBudgetScenario, computeMonthForecast, dailySpend } from '../src/lib/forecast';
-import { weekSummary } from '../src/lib/home-summary';
-import type { AppData, CalendarEvent, Transaction } from '../src/lib/types';
+import { compareBudgetScenario, computeMonthForecast, dailySpend } from '@planny/core/forecast';
+import { weekSummary } from '@planny/core/home-summary';
+import type { AppData, CalendarEvent, Transaction } from '@planny/core/types';
 
 const today = '2026-11-28';
 function event(id: string, date = today): CalendarEvent {

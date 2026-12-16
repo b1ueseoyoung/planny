@@ -2,8 +2,8 @@
 // buildUserMessage는 내부 id·상세 제목을 제외한 최소 소비 요약만 전송한다 (실서비스 배포 시 유료 등급 전환 권장).
 import { GoogleGenAI } from "@google/genai";
 import * as z from "zod/v4";
-import type { PredictRequest } from "../types";
-import type { UnderstoodEvent } from "./types";
+import type { PredictRequest } from "@planny/core/types";
+import type { UnderstoodEvent } from "@planny/core/predict/types";
 import { SYSTEM_PROMPT, UnderstoodEventSchema, buildUserMessage, sanitizeUnderstood } from "./schema";
 
 /**

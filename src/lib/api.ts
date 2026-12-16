@@ -1,5 +1,5 @@
-import type { PredictRequest, PredictResponse } from "./types";
-import { mockPredict } from "./predict/mock";
+import type { PredictRequest, PredictResponse } from "@planny/core/types";
+import { mockPredict } from "@planny/core/predict/mock";
 
 /** 일정 예측 요청. 서버에 닿지 못하면 브라우저에서 목업 예측으로 대신한다. */
 export async function fetchPrediction(req: PredictRequest): Promise<PredictResponse> {

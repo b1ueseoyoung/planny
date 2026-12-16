@@ -3,9 +3,9 @@
 import { useRef, useState } from "react";
 import { IconCheck, IconDownload, IconFileSpreadsheet, IconUpload } from "@tabler/icons-react";
 import { useAppData } from "@/lib/store";
-import { parseCardCsv, SAMPLE_CSV, type CsvImportResult } from "@/lib/csv-import";
-import { CATEGORY_LABEL } from "@/lib/categories";
-import { formatWon } from "@/lib/format";
+import { parseCardCsv, SAMPLE_CSV, type CsvImportResult } from "@planny/core/csv-import";
+import { CATEGORY_LABEL } from "@planny/core/categories";
+import { formatWon } from "@planny/core/format";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 

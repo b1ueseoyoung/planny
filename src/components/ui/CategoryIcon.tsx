@@ -12,8 +12,8 @@ import {
   IconTrain,
   type TablerIcon,
 } from "@tabler/icons-react";
-import type { Category } from "@/lib/types";
-import { CATEGORY_LABEL } from "@/lib/categories";
+import type { Category } from "@planny/core/types";
+import { CATEGORY_LABEL } from "@planny/core/categories";
 
 const ICONS: Record<Category, TablerIcon> = {
   meal: IconToolsKitchen2,
