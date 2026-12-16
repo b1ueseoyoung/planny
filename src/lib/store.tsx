@@ -513,6 +513,8 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
         authRef.current = true;
         setUser(payload.user);
         setSyncError(null);
+        // 처음 안내가 남아 있으면 '새로 시작'이 이 계정의 서버 데이터를 빈 데이터로 덮어쓸 수 있어서 닫는다
+        setOnboarded(true);
         if (uploadLocal) {
           await uploadAppData(dataRef.current);
           await pushPreferences(prefsRef.current);
@@ -1042,6 +1044,11 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     (options: OnboardingOptions) => {
       setOnboarded(true);
       if (options.mode === "sample") {
+        // 로그아웃으로 비운 기기에서는 보여줄 샘플이 없으니 새로 만든다
+        const current = dataRef.current;
+        if (!authRef.current && current.transactions.length === 0 && current.events.length === 0) {
+          setData(createMockData(today));
+        }
         return;
       }
       const imported: Transaction[] = (options.transactions ?? []).map((input) => ({
@@ -1064,7 +1071,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
         void pushPreferences(emptyPrefs);
       }
     },
-    [emptyPrefs, pushPreferences, uploadAppData],
+    [emptyPrefs, pushPreferences, today, uploadAppData],
   );
 
   const reopenOnboarding = useCallback(() => {
