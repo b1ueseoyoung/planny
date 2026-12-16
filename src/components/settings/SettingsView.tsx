@@ -8,6 +8,7 @@ import { DataSection } from "./DataSection";
 import { ThemeSection } from "./ThemeSection";
 import { FixedExpenseSection } from "./FixedExpenseSection";
 import { CsvImportSection } from "./CsvImportSection";
+import { CalendarIcsSection } from "./CalendarIcsSection";
 import { AiStatusSection } from "./AiStatusSection";
 
 export function SettingsView() {
@@ -22,6 +23,7 @@ export function SettingsView() {
       <ProfileForm key={`profile-${formKey}`} />
       <FixedExpenseSection />
       <CsvImportSection />
+      <CalendarIcsSection />
       <ThemeSection />
       <AiStatusSection />
       <DataSection onReset={refreshForms} />

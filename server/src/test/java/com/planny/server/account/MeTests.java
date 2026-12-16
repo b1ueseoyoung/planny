@@ -102,8 +102,60 @@ class MeTests {
     }
 
     @Test
+    void syncsUserPreferencesRoundTrip() {
+        var user = TestAccounts.signUp(mvc);
+
+        assertThat(mvc.get().uri("/api/v1/me/preferences").header(HttpHeaders.AUTHORIZATION, user.bearer()))
+                .hasStatusOk()
+                .bodyJson()
+                .isStrictlyEqualTo("""
+                        {"fixedExpenses":[],"monthlyBudgets":{},"savedGoals":{},"excludedCategories":[]}""");
+
+        String body = """
+                {
+                  "fixedExpenses": [
+                    {"id":"fix_1","title":"월세","amount":550000,"category":"subscription","billingDay":25,"active":true}
+                  ],
+                  "monthlyBudgets": {"2026-12": 1500000},
+                  "savedGoals": {"2026-12": {"delivery": 0.3, "cafe": 0.2}},
+                  "excludedCategories": ["transport", "grocery"]
+                }""";
+
+        assertThat(mvc.put().uri("/api/v1/me/preferences").header(HttpHeaders.AUTHORIZATION, user.bearer())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+                .hasStatusOk()
+                .bodyJson()
+                .isStrictlyEqualTo(body);
+
+        assertThat(mvc.get().uri("/api/v1/me/preferences").header(HttpHeaders.AUTHORIZATION, user.bearer()))
+                .hasStatusOk()
+                .bodyJson()
+                .isStrictlyEqualTo(body);
+    }
+
+    @Test
+    void rejectsInvalidPreferences() {
+        var user = TestAccounts.signUp(mvc);
+
+        String invalid = """
+                {
+                  "fixedExpenses": [
+                    {"id":"fix_1","title":"월세","amount":0,"category":"subscription","billingDay":40,"active":true}
+                  ],
+                  "monthlyBudgets": {},
+                  "savedGoals": {},
+                  "excludedCategories": []
+                }""";
+
+        assertThat(mvc.put().uri("/api/v1/me/preferences").header(HttpHeaders.AUTHORIZATION, user.bearer())
+                .contentType(MediaType.APPLICATION_JSON).content(invalid))
+                .hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     void needsLogin() {
         assertThat(mvc.get().uri("/api/v1/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(mvc.get().uri("/api/v1/me/preferences")).hasStatus(HttpStatus.UNAUTHORIZED);
     }
 
     private MvcTestResult patch(SignedUp user, String json) {

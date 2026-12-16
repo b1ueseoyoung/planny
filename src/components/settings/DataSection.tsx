@@ -1,13 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { IconCheck, IconDownload, IconRotate, IconUpload } from "@tabler/icons-react";
+import { IconCheck, IconDownload, IconEraser, IconRotate, IconSparkles, IconUpload } from "@tabler/icons-react";
 import { useAppData } from "@/lib/store";
 import { parseBackupJson, serializeBackup } from "@/lib/backup-json";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 
-/** 저장된 데이터 요약 + JSON 백업/복원 + 샘플 데이터로 초기화 */
+/** 저장된 데이터 요약 + JSON 백업/복원 + 빈 가계부·샘플 초기화 */
 export function DataSection({ onReset }: { onReset: () => void }) {
   const {
     data,
@@ -18,6 +18,8 @@ export function DataSection({ onReset }: { onReset: () => void }) {
     replaceAppData,
     replaceBackupExtras,
     resetToMock,
+    startFresh,
+    reopenOnboarding,
   } = useAppData();
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -75,6 +77,13 @@ export function DataSection({ onReset }: { onReset: () => void }) {
     setStatus({ kind: "ok", text: "샘플 데이터로 초기화했어요." });
   }
 
+  function handleStartFresh() {
+    if (!window.confirm("샘플과 기록을 모두 비우고 내 예산으로 새로 시작할까요?\n되돌릴 수 없어요.")) return;
+    startFresh();
+    onReset();
+    setStatus({ kind: "ok", text: "빈 가계부로 초기화했어요. 이제 실제 내역을 기록해 보세요." });
+  }
+
   return (
     <Card>
       <CardTitle>데이터</CardTitle>
@@ -120,9 +129,19 @@ export function DataSection({ onReset }: { onReset: () => void }) {
         </p>
       )}
 
-      <Button variant="ghost" full className="mt-2 !text-xs text-muted" onClick={handleReset}>
-        <IconRotate size={15} aria-hidden />
-        샘플 데이터로 초기화
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Button variant="ghost" full className="!text-xs text-muted" onClick={handleStartFresh}>
+          <IconEraser size={15} aria-hidden />
+          빈 가계부로 시작
+        </Button>
+        <Button variant="ghost" full className="!text-xs text-muted" onClick={handleReset}>
+          <IconRotate size={15} aria-hidden />
+          샘플로 초기화
+        </Button>
+      </div>
+      <Button variant="ghost" full className="mt-1 !text-xs text-ai" onClick={reopenOnboarding}>
+        <IconSparkles size={14} aria-hidden />
+        시작 가이드 다시 보기 (홈에서 열림)
       </Button>
     </Card>
   );

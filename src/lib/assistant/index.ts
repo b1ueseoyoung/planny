@@ -1,21 +1,46 @@
 // 서버 전용: AI 소비·일정 어시스턴트 진입점
-// 1) engine.ts가 코드로 모든 숫자·일정·사람·예산을 정확히 계산한다.
-// 2) AI 키(GEMINI_API_KEY 또는 ANTHROPIC_API_KEY)가 있으면 계산된 facts만 넘겨 문장을 자연스럽게 다듬고,
+// 1) 일정 추가 요청이면 predictEvent로 예상 지출과 월말 예산 영향을 계산해 원클릭 저장 카드를 돌려준다.
+// 2) 일반 질문이면 engine.ts가 코드로 모든 숫자·일정·사람·예산을 정확히 계산한다.
+// 3) AI 키(GEMINI_API_KEY 또는 ANTHROPIC_API_KEY)가 있으면 계산된 facts만 넘겨 문장을 자연스럽게 다듬고,
 //    키가 없거나 실패하면 계산된 규칙 답변을 그대로 돌려준다.
-import { getPredictStatus } from "../predict";
-import { answerQuestion } from "./engine";
+import { buildHistorySummary } from "../history";
+import { getPredictStatus, predictEvent } from "../predict";
+import { answerQuestion, buildCreateEventAnswer, extractCreateEventText } from "./engine";
 import { polishWithClaude, polishWithGemini } from "./llm";
 import type { ChatRequest, ChatResponse } from "./types";
 
 export async function respondToChat(req: ChatRequest): Promise<ChatResponse> {
-  const computed = answerQuestion(req.question, {
+  const ctx = {
     data: req.data,
     today: req.today,
     fixedExpenses: req.fixedExpenses,
     monthlyBudgets: req.monthlyBudgets,
     savedGoals: req.savedGoals,
     excludedCategories: req.excludedCategories,
-  });
+  };
+
+  // 액션형 일정 등록 요청 ("다음 주 토요일 민지랑 성수동 저녁 추가해 줘")
+  const eventText = extractCreateEventText(req.question);
+  if (eventText) {
+    const predicted = await predictEvent({
+      text: eventText,
+      defaultDate: req.today,
+      today: req.today,
+      history: buildHistorySummary(req.data, req.today),
+    });
+    const built = buildCreateEventAnswer(predicted.prediction, predicted.source, ctx);
+    return {
+      reply: built.reply,
+      intent: built.intent,
+      source: predicted.source === "ai" ? "ai" : "rules",
+      notice: predicted.notice,
+      links: built.links,
+      followUps: built.followUps,
+      suggestedEvent: built.suggestedEvent,
+    };
+  }
+
+  const computed = answerQuestion(req.question, ctx);
 
   const { activeProvider } = getPredictStatus();
   if (activeProvider === "rules") {

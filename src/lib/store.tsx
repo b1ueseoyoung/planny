@@ -36,6 +36,7 @@ const FIXED_EXPENSES_KEY = "planny:fixed-expenses:v1";
 const MONTHLY_GOALS_KEY = "planny:monthly-goals:v1";
 const MONTHLY_BUDGETS_KEY = "planny:monthly-budgets:v1";
 const EXCLUDED_CATEGORIES_KEY = "planny:excluded-categories:v1";
+const ONBOARDED_KEY = "planny:onboarded:v1";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type NewTransactionInput = Omit<Transaction, "id">;
@@ -43,6 +44,20 @@ export type UpdateTransactionPatch = Partial<Omit<Transaction, "id">>;
 export type UpdateEventPatch = Partial<Omit<CalendarEvent, "id">>;
 export type NewFixedExpenseInput = Omit<FixedExpense, "id">;
 export type UpdateFixedExpensePatch = Partial<Omit<FixedExpense, "id">>;
+
+export interface OnboardingOptions {
+  mode: "sample" | "fresh";
+  userName?: string;
+  budget?: number;
+  transactions?: NewTransactionInput[];
+}
+
+interface UserPreferencesPayload {
+  fixedExpenses: FixedExpense[];
+  monthlyBudgets: MonthlyBudgets;
+  savedGoals: MonthlyGoals;
+  excludedCategories: Category[];
+}
 
 export interface AuthUser {
   email: string;
@@ -76,6 +91,7 @@ interface AppDataContextValue {
   savedGoals: MonthlyGoals;
   monthlyBudgets: MonthlyBudgets;
   excludedCategories: Category[];
+  onboarded: boolean;
   auth: AuthState;
   addEvent: (prediction: EventPrediction, source: PredictionSource) => CalendarEvent;
   updateEvent: (id: string, patch: UpdateEventPatch) => void;
@@ -94,19 +110,29 @@ interface AppDataContextValue {
   updateFixedExpense: (id: string, patch: UpdateFixedExpensePatch) => void;
   removeFixedExpense: (id: string) => void;
   replaceFixedExpenses: (items: FixedExpense[]) => void;
-  replaceBackupExtras: (extras: {
-    fixedExpenses: FixedExpense[];
-    monthlyBudgets: MonthlyBudgets;
-    savedGoals: MonthlyGoals;
-    excludedCategories: Category[];
-  }) => void;
+  replaceBackupExtras: (extras: UserPreferencesPayload) => void;
   saveMonthGoal: (month: MonthKey, adjustments: Adjustments) => void;
   clearMonthGoal: (month: MonthKey) => void;
+  completeOnboarding: (options: OnboardingOptions) => void;
+  startFresh: () => void;
+  reopenOnboarding: () => void;
   /** 저장된 데이터를 지우고 샘플 데이터로 다시 시작 */
   resetToMock: () => void;
 }
 
 const AppDataContext = createContext<AppDataContextValue | null>(null);
+
+function loadOnboarded(): boolean {
+  try {
+    const flag = localStorage.getItem(ONBOARDED_KEY);
+    if (flag === "1") return true;
+    if (flag === "0") return false;
+    // 이미 저장된 데이터가 있는 기존 사용자는 온보딩을 건너뛴다
+    return localStorage.getItem(STORAGE_KEY) !== null;
+  } catch {
+    return true;
+  }
+}
 
 function loadData(today: ISODate): AppData {
   try {
@@ -237,6 +263,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
   const [savedGoals, setSavedGoals] = useState<MonthlyGoals>(() => loadMonthlyGoals());
   const [monthlyBudgets, setMonthlyBudgets] = useState<MonthlyBudgets>(() => loadMonthlyBudgets());
   const [excludedCategories, setExcludedCategories] = useState<Category[]>(() => loadExcludedCategories());
+  const [onboarded, setOnboarded] = useState<boolean>(() => loadOnboarded());
 
   const [serverConfigured, setServerConfigured] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
@@ -248,11 +275,21 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     dataRef.current = data;
   }, [data]);
+  const prefsRef = useRef<UserPreferencesPayload>({
+    fixedExpenses,
+    monthlyBudgets,
+    savedGoals,
+    excludedCategories,
+  });
+  useEffect(() => {
+    prefsRef.current = { fixedExpenses, monthlyBudgets, savedGoals, excludedCategories };
+  }, [fixedExpenses, monthlyBudgets, savedGoals, excludedCategories]);
   const authRef = useRef(authenticated);
   useEffect(() => {
     authRef.current = authenticated;
   }, [authenticated]);
   const profileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prefsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     try {
@@ -294,16 +331,61 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     }
   }, [excludedCategories]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(ONBOARDED_KEY, onboarded ? "1" : "0");
+    } catch {
+      // 무시
+    }
+  }, [onboarded]);
+
+  const pushPreferences = useCallback(async (payload: UserPreferencesPayload): Promise<void> => {
+    if (!authRef.current) return;
+    try {
+      const res = await fetch("/api/me/preferences", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        setSyncError("보조 설정을 서버에 저장하지 못했어요.");
+      }
+    } catch {
+      setSyncError("보조 설정을 서버에 저장하지 못했어요.");
+    }
+  }, []);
+
+  const schedulePreferencesSync = useCallback(
+    (next: UserPreferencesPayload) => {
+      if (!authRef.current) return;
+      if (prefsTimerRef.current) clearTimeout(prefsTimerRef.current);
+      prefsTimerRef.current = setTimeout(() => {
+        void pushPreferences(next);
+      }, 400);
+    },
+    [pushPreferences],
+  );
+
   const pullFromServer = useCallback(async (): Promise<AuthActionResult> => {
     try {
-      const res = await fetch("/api/app-data", { cache: "no-store" });
-      if (!res.ok) {
-        const msg = await readErrorMessage(res, "서버 데이터를 불러오지 못했어요.");
+      const [appRes, prefsRes] = await Promise.all([
+        fetch("/api/app-data", { cache: "no-store" }),
+        fetch("/api/me/preferences", { cache: "no-store" }).catch(() => null),
+      ]);
+      if (!appRes.ok) {
+        const msg = await readErrorMessage(appRes, "서버 데이터를 불러오지 못했어요.");
         setSyncError(msg);
         return { ok: false, error: msg };
       }
-      const serverData = (await res.json()) as AppData;
+      const serverData = (await appRes.json()) as AppData;
       setData(serverData);
+      if (prefsRes && prefsRes.ok) {
+        const prefs = (await prefsRes.json()) as Partial<UserPreferencesPayload>;
+        setFixedExpenses(Array.isArray(prefs.fixedExpenses) ? prefs.fixedExpenses : []);
+        setMonthlyBudgets(prefs.monthlyBudgets && typeof prefs.monthlyBudgets === "object" ? prefs.monthlyBudgets : {});
+        setSavedGoals(prefs.savedGoals && typeof prefs.savedGoals === "object" ? prefs.savedGoals : {});
+        setExcludedCategories(Array.isArray(prefs.excludedCategories) ? prefs.excludedCategories : []);
+      }
       setSyncError(null);
       return { ok: true };
     } catch {
@@ -337,8 +419,12 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const uploadLocalDataToServer = useCallback(async (): Promise<AuthActionResult> => {
-    return uploadAppData(dataRef.current);
-  }, [uploadAppData]);
+    const result = await uploadAppData(dataRef.current);
+    if (result.ok) {
+      await pushPreferences(prefsRef.current);
+    }
+    return result;
+  }, [pushPreferences, uploadAppData]);
 
   // 앱 시작 시 서버 세션 확인 → 로그인 상태면 서버 데이터 불러오기
   useEffect(() => {
@@ -380,10 +466,12 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
         }
         const payload = (await res.json()) as { authenticated: boolean; user: AuthUser | null };
         setAuthenticated(true);
+        authRef.current = true;
         setUser(payload.user);
         setSyncError(null);
         if (uploadLocal) {
           await uploadAppData(dataRef.current);
+          await pushPreferences(prefsRef.current);
         } else {
           await pullFromServer();
         }
@@ -392,7 +480,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: "서버에 연결할 수 없어요." };
       }
     },
-    [pullFromServer, uploadAppData],
+    [pullFromServer, pushPreferences, uploadAppData],
   );
 
   const signup = useCallback(
@@ -413,6 +501,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
         }
         const payload = (await res.json()) as { authenticated: boolean; user: AuthUser | null };
         setAuthenticated(true);
+        authRef.current = true;
         setUser(payload.user);
         setSyncError(null);
         if (uploadLocal) {
@@ -420,6 +509,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
             ...dataRef.current,
             userName: userName?.trim() || dataRef.current.userName,
           });
+          await pushPreferences(prefsRef.current);
         } else {
           await pullFromServer();
         }
@@ -428,7 +518,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: "서버에 연결할 수 없어요." };
       }
     },
-    [pullFromServer, uploadAppData],
+    [pullFromServer, pushPreferences, uploadAppData],
   );
 
   const logout = useCallback(async () => {
@@ -690,23 +780,34 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     [syncProfile],
   );
 
-  const setMonthBudget = useCallback((month: MonthKey, budget: number) => {
-    setMonthlyBudgets((prev) => ({ ...prev, [month]: Math.max(0, Math.round(budget)) }));
-  }, []);
+  const setMonthBudget = useCallback(
+    (month: MonthKey, budget: number) => {
+      const nextBudgets = { ...prefsRef.current.monthlyBudgets, [month]: Math.max(0, Math.round(budget)) };
+      setMonthlyBudgets(nextBudgets);
+      schedulePreferencesSync({ ...prefsRef.current, monthlyBudgets: nextBudgets });
+    },
+    [schedulePreferencesSync],
+  );
 
-  const clearMonthBudget = useCallback((month: MonthKey) => {
-    setMonthlyBudgets((prev) => {
-      const rest = { ...prev };
-      delete rest[month];
-      return rest;
-    });
-  }, []);
+  const clearMonthBudget = useCallback(
+    (month: MonthKey) => {
+      const nextBudgets = { ...prefsRef.current.monthlyBudgets };
+      delete nextBudgets[month];
+      setMonthlyBudgets(nextBudgets);
+      schedulePreferencesSync({ ...prefsRef.current, monthlyBudgets: nextBudgets });
+    },
+    [schedulePreferencesSync],
+  );
 
-  const toggleExcludedCategory = useCallback((category: Category) => {
-    setExcludedCategories((prev) =>
-      prev.includes(category) ? prev.filter((c) => c !== category) : [...prev, category],
-    );
-  }, []);
+  const toggleExcludedCategory = useCallback(
+    (category: Category) => {
+      const prev = prefsRef.current.excludedCategories;
+      const nextExcluded = prev.includes(category) ? prev.filter((c) => c !== category) : [...prev, category];
+      setExcludedCategories(nextExcluded);
+      schedulePreferencesSync({ ...prefsRef.current, excludedCategories: nextExcluded });
+    },
+    [schedulePreferencesSync],
+  );
 
   const setUserName = useCallback(
     (userName: string) => {
@@ -716,61 +817,88 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     [syncProfile],
   );
 
-  const addFixedExpense = useCallback((input: NewFixedExpenseInput) => {
-    const item: FixedExpense = { id: `fix_${crypto.randomUUID().slice(0, 8)}`, ...input };
-    setFixedExpenses((prev) => [...prev, item]);
-    return item;
-  }, []);
+  const addFixedExpense = useCallback(
+    (input: NewFixedExpenseInput) => {
+      const item: FixedExpense = { id: `fix_${crypto.randomUUID().slice(0, 8)}`, ...input };
+      const nextFixed = [...prefsRef.current.fixedExpenses, item];
+      setFixedExpenses(nextFixed);
+      schedulePreferencesSync({ ...prefsRef.current, fixedExpenses: nextFixed });
+      return item;
+    },
+    [schedulePreferencesSync],
+  );
 
-  const updateFixedExpense = useCallback((id: string, patch: UpdateFixedExpensePatch) => {
-    setFixedExpenses((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-  }, []);
+  const updateFixedExpense = useCallback(
+    (id: string, patch: UpdateFixedExpensePatch) => {
+      const nextFixed = prefsRef.current.fixedExpenses.map((item) => (item.id === id ? { ...item, ...patch } : item));
+      setFixedExpenses(nextFixed);
+      schedulePreferencesSync({ ...prefsRef.current, fixedExpenses: nextFixed });
+    },
+    [schedulePreferencesSync],
+  );
 
-  const removeFixedExpense = useCallback((id: string) => {
-    setFixedExpenses((prev) => prev.filter((item) => item.id !== id));
-  }, []);
+  const removeFixedExpense = useCallback(
+    (id: string) => {
+      const nextFixed = prefsRef.current.fixedExpenses.filter((item) => item.id !== id);
+      setFixedExpenses(nextFixed);
+      schedulePreferencesSync({ ...prefsRef.current, fixedExpenses: nextFixed });
+    },
+    [schedulePreferencesSync],
+  );
 
-  const replaceFixedExpenses = useCallback((items: FixedExpense[]) => setFixedExpenses(items), []);
+  const replaceFixedExpenses = useCallback(
+    (items: FixedExpense[]) => {
+      setFixedExpenses(items);
+      schedulePreferencesSync({ ...prefsRef.current, fixedExpenses: items });
+    },
+    [schedulePreferencesSync],
+  );
 
   const replaceBackupExtras = useCallback(
-    (extras: {
-      fixedExpenses: FixedExpense[];
-      monthlyBudgets: MonthlyBudgets;
-      savedGoals: MonthlyGoals;
-      excludedCategories: Category[];
-    }) => {
+    (extras: UserPreferencesPayload) => {
       setFixedExpenses(extras.fixedExpenses);
       setMonthlyBudgets(extras.monthlyBudgets);
       setSavedGoals(extras.savedGoals);
       setExcludedCategories(extras.excludedCategories);
+      void pushPreferences(extras);
     },
-    [],
+    [pushPreferences],
   );
 
-  const saveMonthGoal = useCallback((month: MonthKey, adjustments: Adjustments) => {
-    const cleaned: Adjustments = {};
-    for (const [cat, ratio] of Object.entries(adjustments)) {
-      if (typeof ratio === "number" && ratio > 0) {
-        cleaned[cat as keyof Adjustments] = ratio;
+  const saveMonthGoal = useCallback(
+    (month: MonthKey, adjustments: Adjustments) => {
+      const cleaned: Adjustments = {};
+      for (const [cat, ratio] of Object.entries(adjustments)) {
+        if (typeof ratio === "number" && ratio > 0) {
+          cleaned[cat as keyof Adjustments] = ratio;
+        }
       }
-    }
-    setSavedGoals((prev) => {
+      const nextGoals = { ...prefsRef.current.savedGoals };
       if (Object.keys(cleaned).length === 0) {
-        const rest = { ...prev };
-        delete rest[month];
-        return rest;
+        delete nextGoals[month];
+      } else {
+        nextGoals[month] = cleaned;
       }
-      return { ...prev, [month]: cleaned };
-    });
-  }, []);
+      setSavedGoals(nextGoals);
+      schedulePreferencesSync({ ...prefsRef.current, savedGoals: nextGoals });
+    },
+    [schedulePreferencesSync],
+  );
 
-  const clearMonthGoal = useCallback((month: MonthKey) => {
-    setSavedGoals((prev) => {
-      const rest = { ...prev };
-      delete rest[month];
-      return rest;
-    });
-  }, []);
+  const clearMonthGoal = useCallback(
+    (month: MonthKey) => {
+      const nextGoals = { ...prefsRef.current.savedGoals };
+      delete nextGoals[month];
+      setSavedGoals(nextGoals);
+      schedulePreferencesSync({ ...prefsRef.current, savedGoals: nextGoals });
+    },
+    [schedulePreferencesSync],
+  );
+
+  const emptyPrefs: UserPreferencesPayload = useMemo(
+    () => ({ fixedExpenses: [], monthlyBudgets: {}, savedGoals: {}, excludedCategories: [] }),
+    [],
+  );
 
   const resetToMock = useCallback(() => {
     const next = createMockData(today);
@@ -779,10 +907,64 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     setSavedGoals({});
     setMonthlyBudgets({});
     setExcludedCategories([]);
+    setOnboarded(true);
     if (authRef.current) {
       void uploadAppData(next);
+      void pushPreferences(emptyPrefs);
     }
-  }, [today, uploadAppData]);
+  }, [emptyPrefs, pushPreferences, today, uploadAppData]);
+
+  const startFresh = useCallback(() => {
+    const next: AppData = {
+      userName: dataRef.current.userName || "나",
+      budget: dataRef.current.budget || 1_200_000,
+      transactions: [],
+      events: [],
+    };
+    setData(next);
+    setFixedExpenses([]);
+    setSavedGoals({});
+    setMonthlyBudgets({});
+    setExcludedCategories([]);
+    setOnboarded(true);
+    if (authRef.current) {
+      void uploadAppData(next);
+      void pushPreferences(emptyPrefs);
+    }
+  }, [emptyPrefs, pushPreferences, uploadAppData]);
+
+  const completeOnboarding = useCallback(
+    (options: OnboardingOptions) => {
+      setOnboarded(true);
+      if (options.mode === "sample") {
+        return;
+      }
+      const imported: Transaction[] = (options.transactions ?? []).map((input) => ({
+        id: `tx_${crypto.randomUUID().slice(0, 8)}`,
+        ...input,
+      }));
+      const next: AppData = {
+        userName: options.userName?.trim() || "나",
+        budget: Math.max(0, Math.round(options.budget ?? 1_200_000)),
+        transactions: imported,
+        events: [],
+      };
+      setData(next);
+      setFixedExpenses([]);
+      setSavedGoals({});
+      setMonthlyBudgets({});
+      setExcludedCategories([]);
+      if (authRef.current) {
+        void uploadAppData(next);
+        void pushPreferences(emptyPrefs);
+      }
+    },
+    [emptyPrefs, pushPreferences, uploadAppData],
+  );
+
+  const reopenOnboarding = useCallback(() => {
+    setOnboarded(false);
+  }, []);
 
   const auth = useMemo<AuthState>(
     () => ({
@@ -821,6 +1003,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       savedGoals,
       monthlyBudgets,
       excludedCategories,
+      onboarded,
       auth,
       addEvent,
       updateEvent,
@@ -842,6 +1025,9 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       replaceBackupExtras,
       saveMonthGoal,
       clearMonthGoal,
+      completeOnboarding,
+      startFresh,
+      reopenOnboarding,
       resetToMock,
     }),
     [
@@ -851,6 +1037,7 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       savedGoals,
       monthlyBudgets,
       excludedCategories,
+      onboarded,
       auth,
       addEvent,
       updateEvent,
@@ -872,6 +1059,9 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
       replaceBackupExtras,
       saveMonthGoal,
       clearMonthGoal,
+      completeOnboarding,
+      startFresh,
+      reopenOnboarding,
       resetToMock,
     ],
   );

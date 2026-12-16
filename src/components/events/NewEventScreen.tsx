@@ -1,14 +1,20 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { IconLoader2, IconSparkles } from "@tabler/icons-react";
+import { IconLoader2, IconRepeat, IconSparkles } from "@tabler/icons-react";
 import type { HistorySummary, PredictResponse } from "@/lib/types";
 import { useAppData } from "@/lib/store";
 import { fetchPrediction } from "@/lib/api";
 import { MAX_TEXT_LENGTH } from "@/lib/predict/limits";
 import { buildHistorySummary } from "@/lib/history";
 import { formatDateKo, isSupportedDate, MAX_DATE, MIN_DATE } from "@/lib/date";
+import {
+  expandRecurringPrediction,
+  MAX_RECURRENCE_COUNT,
+  RECURRENCE_LABEL,
+  type RecurrenceFrequency,
+} from "@/lib/recurrence";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -17,6 +23,7 @@ import { SimilarPastEvents } from "./SimilarPastEvents";
 import { BudgetImpactCard } from "./BudgetImpactCard";
 
 const EXAMPLES = ["이번 주 토요일 성수동 친구 모임", "다음 달 5일부터 부산 2박 3일 여행", "금요일 저녁 회사 회식"];
+const RECURRENCE_OPTIONS: RecurrenceFrequency[] = ["none", "weekly", "biweekly", "monthly"];
 
 type Step = "input" | "loading" | "result";
 
@@ -31,6 +38,8 @@ export function NewEventScreen() {
   const [pickedDate, setPickedDate] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("input");
   const [result, setResult] = useState<(PredictResponse & { history: HistorySummary }) | null>(null);
+  const [recurrence, setRecurrence] = useState<RecurrenceFrequency>("none");
+  const [recurrenceCount, setRecurrenceCount] = useState(4);
   const [lastDateParam, setLastDateParam] = useState(dateParam);
   if (dateParam !== lastDateParam) {
     setLastDateParam(dateParam);
@@ -56,8 +65,15 @@ export function NewEventScreen() {
       setPickedDate(null);
       setStep("input");
       setResult(null);
+      setRecurrence("none");
+      setRecurrenceCount(4);
     };
   }, []);
+
+  const expandedPredictions = useMemo(() => {
+    if (!result) return [];
+    return expandRecurringPrediction(result.prediction, recurrence, recurrenceCount);
+  }, [result, recurrence, recurrenceCount]);
 
   async function analyze(input: string) {
     const trimmed = input.trim();
@@ -79,7 +95,10 @@ export function NewEventScreen() {
     // 두 번 눌러도 한 번만 저장한다
     if (!result || !isDateRangeValid(result.prediction) || savedRef.current) return;
     savedRef.current = true;
-    addEvent(result.prediction, result.source);
+    const toSave = expandRecurringPrediction(result.prediction, recurrence, recurrenceCount);
+    for (const pred of toSave) {
+      addEvent(pred, result.source);
+    }
     router.push(`/?date=${result.prediction.startDate}`);
   }
 
@@ -162,12 +181,70 @@ export function NewEventScreen() {
             />
             <SimilarPastEvents prediction={result.prediction} history={result.history} />
             <BudgetImpactCard prediction={result.prediction} />
+
+            <Card>
+              <div className="flex items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
+                  <IconRepeat size={16} className="text-primary" aria-hidden />
+                  반복 일정
+                </p>
+                {recurrence !== "none" && (
+                  <label className="flex items-center gap-1.5 text-xs text-ink-2">
+                    횟수
+                    <select
+                      value={recurrenceCount}
+                      onChange={(e) => setRecurrenceCount(Number(e.target.value))}
+                      aria-label="반복 횟수"
+                      className="rounded-lg bg-surface-2 px-2 py-1 text-xs font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
+                    >
+                      {Array.from({ length: MAX_RECURRENCE_COUNT - 1 }, (_, i) => i + 2).map((n) => (
+                        <option key={n} value={n}>
+                          {n}회
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+
+              <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+                {RECURRENCE_OPTIONS.map((opt) => {
+                  const active = recurrence === opt;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setRecurrence(opt)}
+                      className={`h-9 rounded-xl text-xs font-semibold transition ${
+                        active
+                          ? "bg-primary-fill text-on-primary"
+                          : "bg-surface-2 text-ink-2 hover:text-ink"
+                      }`}
+                    >
+                      {RECURRENCE_LABEL[opt]}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {recurrence !== "none" && expandedPredictions.length > 1 && (
+                <p className="mt-2.5 text-xs leading-5 text-muted">
+                  {expandedPredictions
+                    .slice(0, 4)
+                    .map((p) => formatDateKo(p.startDate, false))
+                    .join(" · ")}
+                  {expandedPredictions.length > 4 ? ` 외 ${expandedPredictions.length - 4}건` : ""} (총{" "}
+                  {expandedPredictions.length}개 등록)
+                </p>
+              )}
+            </Card>
+
             <div className="grid grid-cols-[1fr_2fr] gap-2">
               <Button variant="secondary" size="lg" onClick={() => setStep("input")}>
                 다시 입력
               </Button>
               <Button size="lg" onClick={save} disabled={!isDateRangeValid(result.prediction)}>
-                캘린더에 추가
+                {recurrence === "none" ? "캘린더에 추가" : `${expandedPredictions.length}개 일정 추가`}
               </Button>
             </div>
           </>

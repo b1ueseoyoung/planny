@@ -16,9 +16,10 @@ import { ForecastTiles } from "./ForecastTiles";
 import { AiInsightCard } from "./AiInsightCard";
 import { UpcomingEvents } from "./UpcomingEvents";
 import { CategoryCards } from "./CategoryCards";
+import { OnboardingSheet } from "./OnboardingSheet";
 
 export function HomeScreen() {
-  const { data, today, fixedExpenses, savedGoals, monthlyBudgets, excludedCategories } = useAppData();
+  const { data, today, fixedExpenses, savedGoals, monthlyBudgets, excludedCategories, onboarded } = useAppData();
   // 일정 추가 후 /?date=YYYY-MM-DD 로 돌아오면 그 날짜를 보여준다 (이번 주가 아니면 달력을 펼친 채로)
   const dateParam = useSearchParams().get("date");
   const initialDate = isSupportedDate(dateParam) ? dateParam : today;
@@ -169,6 +170,8 @@ export function HomeScreen() {
           일정 추가
         </LinkButton>
       </div>
+
+      {!onboarded && <OnboardingSheet />}
     </div>
   );
 }

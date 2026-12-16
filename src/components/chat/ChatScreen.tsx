@@ -4,15 +4,28 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   IconArrowRight,
+  IconCalendarPlus,
+  IconCheck,
   IconRefresh,
   IconSend2,
   IconSparkles,
 } from "@tabler/icons-react";
 import { useAppData } from "@/lib/store";
-import { answerQuestion, buildStarterQuestions } from "@/lib/assistant/engine";
+import {
+  answerQuestion,
+  buildCreateEventAnswer,
+  buildStarterQuestions,
+  extractCreateEventText,
+} from "@/lib/assistant/engine";
 import { MAX_QUESTION_LENGTH } from "@/lib/assistant/request";
-import type { ChatLink, ChatResponse, ChatTurn } from "@/lib/assistant/types";
+import type { ChatLink, ChatResponse, ChatTurn, SuggestedEventAction } from "@/lib/assistant/types";
+import { formatRangeKo } from "@/lib/date";
+import { formatCompact, formatWon } from "@/lib/format";
+import { buildHistorySummary } from "@/lib/history";
+import { estimateCosts } from "@/lib/predict/estimate";
+import { understandByRules } from "@/lib/predict/rules";
 import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
 
 interface MessageItem {
   id: string;
@@ -22,17 +35,22 @@ interface MessageItem {
   notice?: string | null;
   links?: ChatLink[];
   followUps?: string[];
+  suggestedEvent?: SuggestedEventAction;
+  savedEventId?: string;
 }
 
 export function ChatScreen() {
-  const { data, today, fixedExpenses, monthlyBudgets, savedGoals, excludedCategories } = useAppData();
+  const { data, today, fixedExpenses, monthlyBudgets, savedGoals, excludedCategories, addEvent } = useAppData();
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [loading, setLoading] = useState(false);
   const nextIdRef = useRef(0);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  const starters = useMemo(() => buildStarterQuestions(data, today), [data, today]);
+  const starters = useMemo(
+    () => [...buildStarterQuestions(data, today).slice(0, 3), "이번 주 토요일 성수동 친구 모임 일정 추가해 줘"],
+    [data, today],
+  );
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -80,33 +98,65 @@ export function ChatScreen() {
           notice: json.notice,
           links: json.links,
           followUps: json.followUps,
+          suggestedEvent: json.suggestedEvent,
         },
       ]);
     } catch {
-      // 서버에 닿지 못해도 로컬 계산 엔진으로 정확한 답변을 즉시 돌려준다
-      const fallback = answerQuestion(question, {
+      const ctx = {
         data,
         today,
         fixedExpenses,
         monthlyBudgets,
         savedGoals,
         excludedCategories,
-      });
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${++nextIdRef.current}`,
-          role: "assistant",
-          text: fallback.reply,
-          source: "rules",
-          notice: "오프라인 규칙 분석으로 계산했어요",
-          links: fallback.links,
-          followUps: fallback.followUps,
-        },
-      ]);
+      };
+      const eventText = extractCreateEventText(question);
+      if (eventText) {
+        const hist = buildHistorySummary(data, today);
+        const prediction = estimateCosts(
+          understandByRules({ text: eventText, defaultDate: today, today, history: hist }),
+          hist,
+          "rules",
+        );
+        const built = buildCreateEventAnswer(prediction, "mock", ctx);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${++nextIdRef.current}`,
+            role: "assistant",
+            text: built.reply,
+            source: "rules",
+            notice: "오프라인 규칙 예측으로 계산했어요",
+            links: built.links,
+            followUps: built.followUps,
+            suggestedEvent: built.suggestedEvent,
+          },
+        ]);
+      } else {
+        const fallback = answerQuestion(question, ctx);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${++nextIdRef.current}`,
+            role: "assistant",
+            text: fallback.reply,
+            source: "rules",
+            notice: "오프라인 규칙 분석으로 계산했어요",
+            links: fallback.links,
+            followUps: fallback.followUps,
+          },
+        ]);
+      }
     } finally {
       setLoading(false);
     }
+  }
+
+  function saveSuggestedEvent(msgId: string, action: SuggestedEventAction) {
+    const created = addEvent(action.prediction, action.source);
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msgId ? { ...m, savedEventId: created.id } : m)),
+    );
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -126,7 +176,7 @@ export function ChatScreen() {
           </p>
           <h1 className="mt-0.5 text-2xl font-bold">소비·일정 질문</h1>
           <p className="mt-1 text-xs text-muted">
-            모든 금액·날짜 계산은 코드로 정확히 집계하고, AI가 자연스럽게 설명해 드려요.
+            질문 답변뿐 아니라 &ldquo;토요일 모임 일정 추가해 줘&rdquo;처럼 바로 일정을 잡을 수도 있어요.
           </p>
         </div>
         {messages.length > 0 && (
@@ -148,7 +198,7 @@ export function ChatScreen() {
             <div className="space-y-1">
               <p className="text-sm font-semibold text-ink">무엇이 궁금하세요?</p>
               <p className="text-xs leading-5 text-ink-2">
-                함께한 사람 일정, 이번 달·다음 달 예산 여유, 카테고리별 지출, 절약 방법까지 바로 물어보세요.
+                함께한 사람 일정, 예산 여유, 카테고리 지출 조회부터 채팅으로 바로 일정 등록까지 도와드려요.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -182,6 +232,67 @@ export function ChatScreen() {
                     </span>
                   </div>
                   <p className="text-sm leading-6 text-ink">{msg.text}</p>
+
+                  {msg.suggestedEvent && (
+                    <div className="mt-3 space-y-2.5 rounded-2xl bg-surface-2 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-ink">{msg.suggestedEvent.prediction.title}</p>
+                          <p className="text-xs text-muted">
+                            {formatRangeKo(
+                              msg.suggestedEvent.prediction.startDate,
+                              msg.suggestedEvent.prediction.endDate,
+                            )}
+                          </p>
+                        </div>
+                        <p className="shrink-0 text-sm font-bold tabular-nums text-ink">
+                          {formatWon(msg.suggestedEvent.estimatedTotal)}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1">
+                        {msg.suggestedEvent.prediction.items.map((item, idx) => (
+                          <span key={idx} className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-ink-2">
+                            {item.label} {formatCompact(item.amount)}
+                          </span>
+                        ))}
+                      </div>
+
+                      <p className="text-[11px] text-ink-2">
+                        {Number(msg.suggestedEvent.month.slice(5))}월 예상 잔액:{" "}
+                        <span className="tabular-nums">{formatCompact(msg.suggestedEvent.projectedBalanceBefore)}원</span> →{" "}
+                        <b
+                          className={`tabular-nums ${
+                            msg.suggestedEvent.projectedBalanceAfter < 0 ? "text-critical" : "text-good"
+                          }`}
+                        >
+                          {formatCompact(msg.suggestedEvent.projectedBalanceAfter)}원
+                        </b>
+                      </p>
+
+                      {msg.savedEventId ? (
+                        <div className="flex items-center justify-between gap-2 rounded-xl bg-good/15 px-3 py-2 text-xs font-semibold text-good">
+                          <span className="inline-flex items-center gap-1">
+                            <IconCheck size={14} aria-hidden />
+                            캘린더에 추가되었어요
+                          </span>
+                          <Link href={`/events/${msg.savedEventId}`} className="underline underline-offset-2">
+                            일정 보기
+                          </Link>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          full
+                          className="!h-9 !text-xs"
+                          onClick={() => saveSuggestedEvent(msg.id, msg.suggestedEvent!)}
+                        >
+                          <IconCalendarPlus size={15} aria-hidden />
+                          캘린더에 바로 추가
+                        </Button>
+                      )}
+                    </div>
+                  )}
 
                   {msg.links && msg.links.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-1.5">
@@ -240,7 +351,7 @@ export function ChatScreen() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             maxLength={MAX_QUESTION_LENGTH}
-            placeholder="예: 민지 언제 만났지? / 이번 달 예산 괜찮아?"
+            placeholder="질문하거나 '토요일 모임 추가해 줘'라고 입력"
             aria-label="소비나 일정에 대해 질문하기"
             className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-ink placeholder:text-muted focus:outline-none"
           />

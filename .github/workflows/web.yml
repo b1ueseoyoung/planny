@@ -1,0 +1,50 @@
+# Next.js 프론트엔드 코드가 바뀐 PR과 main 푸시에서 테스트·타입·린트·빌드를 자동 검증한다.
+name: 웹 CI
+
+on:
+  pull_request:
+    paths-ignore:
+      - "server/**"
+      - "**.md"
+  push:
+    branches: [main]
+    paths-ignore:
+      - "server/**"
+      - "**.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: 테스트 · 타입 · 린트 · 빌드
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 단위 테스트
+        run: npm test
+
+      - name: 타입 검사
+        run: npx next typegen && npx tsc --noEmit
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: 프로덕션 빌드
+        run: npm run build

@@ -806,6 +806,101 @@ function buildOverviewAnswer(ctx: AssistantContext): ComputedAnswer {
   };
 }
 
+/**
+ * 채팅 문장이 일정 등록 요청인지 감지하고, 일정 본문만 깔끔하게 추출한다.
+ * 예: "다음 주 토요일 민지랑 성수동 저녁 일정 추가해 줘" → "다음 주 토요일 민지랑 성수동 저녁"
+ */
+export function extractCreateEventText(rawQuestion: string): string | null {
+  const q = rawQuestion.trim();
+  const cmdPattern =
+    /(?:일정(?:을|으로)?\s*)?(?:추가|등록|잡아|넣어|기록|만들어)\s*(?:해\s*)?(?:줘|주세요|줄래|볼까|놔|놓아)?[.!?~]*$/;
+  if (!cmdPattern.test(q)) return null;
+  // 단순 질문("어떻게 추가해?")은 제외
+  if (/어떻게|방법|어디서/.test(q)) return null;
+
+  const cleaned = q
+    .replace(cmdPattern, "")
+    .replace(/(?:캘린더에|달력에|일정으로|일정을|일정)\s*$/, "")
+    .trim();
+  return cleaned.length >= 2 ? cleaned : null;
+}
+
+/** 예측된 일정이 해당 달 예산에 미치는 영향을 코드로 계산하고 채팅 응답을 만든다 */
+export function buildCreateEventAnswer(
+  prediction: NonNullable<CalendarEvent["prediction"]>,
+  source: "ai" | "mock",
+  ctx: AssistantContext,
+): ComputedAnswer & {
+  suggestedEvent: {
+    prediction: NonNullable<CalendarEvent["prediction"]>;
+    source: "ai" | "mock";
+    month: MonthKey;
+    estimatedTotal: number;
+    projectedBalanceBefore: number;
+    projectedBalanceAfter: number;
+  };
+} {
+  const { data, today, fixedExpenses, monthlyBudgets, savedGoals } = ctx;
+  const month = monthKey(prediction.startDate);
+  const estimatedTotal = predictionTotal(prediction);
+  const opts = { fixedExpenses, monthlyBudgets, adjustments: savedGoals?.[month] };
+  const before = computeMonthForecast(data, month, today, opts);
+
+  const syntheticEvent: CalendarEvent = {
+    id: "__chat_preview__",
+    title: prediction.title,
+    startDate: prediction.startDate,
+    endDate: prediction.endDate,
+    eventType: prediction.eventType,
+    location: prediction.location,
+    people: prediction.people,
+    prediction,
+    source,
+  };
+  const after = computeMonthForecast(
+    { ...data, events: [...data.events, syntheticEvent] },
+    month,
+    today,
+    opts,
+  );
+
+  const balanceText =
+    after.projectedBalance >= 0
+      ? `추가해도 ${Number(month.slice(5))}월 예산이 ${formatWon(after.projectedBalance)} 남아요.`
+      : `추가하면 ${Number(month.slice(5))}월 예산보다 ${formatWon(-after.projectedBalance)} 넘칠 예상이에요.`;
+
+  const reply =
+    `${formatDateKo(prediction.startDate)} '${prediction.title}' 일정의 예상 지출은 ${formatWon(estimatedTotal)}이에요. ` +
+    `${balanceText} 아래 카드에서 바로 캘린더에 저장할 수 있어요.`;
+
+  return {
+    intent: "create_event",
+    reply,
+    facts: {
+      title: prediction.title,
+      startDate: prediction.startDate,
+      endDate: prediction.endDate,
+      estimatedTotal,
+      month,
+      projectedBalanceBefore: before.projectedBalance,
+      projectedBalanceAfter: after.projectedBalance,
+    },
+    links: [{ label: "상세 편집으로 열기", href: `/events/new?date=${prediction.startDate}` }],
+    followUps:
+      after.projectedBalance < 0
+        ? ["어떻게 줄이면 좋을까?", "이번 달 예산 괜찮아?"]
+        : ["이번 달 예산 괜찮아?", "다가오는 큰 지출 뭐야?"],
+    suggestedEvent: {
+      prediction,
+      source,
+      month,
+      estimatedTotal,
+      projectedBalanceBefore: before.projectedBalance,
+      projectedBalanceAfter: after.projectedBalance,
+    },
+  };
+}
+
 /** 사용자 질문에 대해 코드로 정확히 계산된 답변과 사실을 돌려준다 */
 export function answerQuestion(rawQuestion: string, ctx: AssistantContext): ComputedAnswer {
   const question = rawQuestion.trim();

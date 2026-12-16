@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { IconChevronRight, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconChevronRight, IconClipboardText, IconPencil, IconPlus, IconSparkles, IconTrash } from "@tabler/icons-react";
 import type { CalendarEvent, ISODate, Transaction } from "@/lib/types";
 import { useAppData } from "@/lib/store";
 import { dDayLabel, formatDateKo, formatRangeKo } from "@/lib/date";
 import { formatCompact, formatWon } from "@/lib/format";
 import { eventCost, fixedExpensesInRange, routineDailyTotal } from "@/lib/forecast";
 import { CATEGORY_LABEL, EVENT_TYPE_LABEL } from "@/lib/categories";
+import { parseExpenseText, type ParsedExpenseItem } from "@/lib/expense-paste";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
@@ -16,8 +17,10 @@ import { ExpenseForm } from "./ExpenseForm";
 
 /** 캘린더에서 고른 날의 일정과 지출 내역 */
 export function DayDetail({ date }: { date: ISODate }) {
-  const { data, today, fixedExpenses, addTransaction, updateTransaction, removeTransaction } = useAppData();
+  const { data, today, fixedExpenses, addTransaction, importTransactions, updateTransaction, removeTransaction } =
+    useAppData();
   const [addingExpense, setAddingExpense] = useState(false);
+  const [pastingExpense, setPastingExpense] = useState(false);
   const [editingTxId, setEditingTxId] = useState<string | null>(null);
 
   const events = data.events.filter((e) => e.startDate <= date && date <= e.endDate);
@@ -34,9 +37,23 @@ export function DayDetail({ date }: { date: ISODate }) {
           <div className="flex items-center gap-1.5">
             <Button
               variant="secondary"
+              className="!h-8 !px-2 !text-xs"
+              aria-label="결제 문자 붙여넣기"
+              onClick={() => {
+                setEditingTxId(null);
+                setAddingExpense(false);
+                setPastingExpense((open) => !open);
+              }}
+            >
+              <IconClipboardText size={14} aria-hidden />
+              문자
+            </Button>
+            <Button
+              variant="secondary"
               className="!h-8 !px-2.5 !text-xs"
               onClick={() => {
                 setEditingTxId(null);
+                setPastingExpense(false);
                 setAddingExpense((open) => !open);
               }}
             >
@@ -53,6 +70,28 @@ export function DayDetail({ date }: { date: ISODate }) {
         {formatDateKo(date)}
         <span className="ml-1.5 text-sm font-medium text-muted">{dDayLabel(date, today)}</span>
       </CardTitle>
+
+      {pastingExpense && (
+        <div className="mb-4">
+          <ExpensePastePanel
+            defaultDate={date}
+            events={data.events}
+            onImport={(items) => {
+              importTransactions(
+                items.map((item) => ({
+                  date: item.date,
+                  merchant: item.merchant,
+                  amount: item.amount,
+                  category: item.category,
+                  ...(item.eventId ? { eventId: item.eventId } : {}),
+                })),
+              );
+              setPastingExpense(false);
+            }}
+            onCancel={() => setPastingExpense(false)}
+          />
+        </div>
+      )}
 
       {addingExpense && (
         <div className="mb-4">
@@ -249,5 +288,124 @@ function EventRow({ event }: { event: CalendarEvent }) {
         )}
       </div>
     </li>
+  );
+}
+
+function ExpensePastePanel({
+  defaultDate,
+  events,
+  onImport,
+  onCancel,
+}: {
+  defaultDate: ISODate;
+  events: CalendarEvent[];
+  onImport: (items: ParsedExpenseItem[]) => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState("");
+  const [items, setItems] = useState<ParsedExpenseItem[]>([]);
+  const [status, setStatus] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function extract() {
+    const trimmed = text.trim();
+    if (!trimmed || loading) return;
+    setLoading(true);
+    setStatus(null);
+    try {
+      const res = await fetch("/api/parse-expense", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: trimmed,
+          defaultDate,
+          events: events.map((e) => ({
+            id: e.id,
+            title: e.title,
+            startDate: e.startDate,
+            endDate: e.endDate,
+            location: e.location,
+          })),
+        }),
+      });
+      if (!res.ok) throw new Error("parse failed");
+      const json = (await res.json()) as { items: ParsedExpenseItem[]; skippedCancelled: number };
+      setItems(json.items);
+      if (json.items.length === 0) {
+        setStatus(
+          json.skippedCancelled > 0
+            ? `취소·환불 내역 ${json.skippedCancelled}건만 있어 건너뛰었어요`
+            : "금액과 사용처를 찾지 못했어요. 예: '신한카드 승인 15,800원 스타벅스'",
+        );
+      } else if (json.skippedCancelled > 0) {
+        setStatus(`${json.items.length}건을 찾았어요 (취소 내역 ${json.skippedCancelled}건 제외)`);
+      }
+    } catch {
+      const local = parseExpenseText(trimmed, defaultDate, events);
+      setItems(local.items);
+      if (local.items.length === 0) {
+        setStatus("금액과 사용처를 찾지 못했어요. 날짜·금액·사용처가 포함되게 붙여넣어 주세요");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 rounded-2xl bg-surface-2 p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="inline-flex items-center gap-1 text-xs font-semibold text-ink">
+          <IconSparkles size={14} className="text-ai" aria-hidden />
+          카드 승인 문자·영수증 붙여넣기
+        </p>
+        <button type="button" onClick={onCancel} className="text-xs text-muted hover:text-ink">
+          닫기
+        </button>
+      </div>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={3}
+        placeholder={"예:\n[Web발신] 신한카드 승인 07/18 14:20\n15,800원 일시불\n스타벅스 성수점"}
+        className="w-full resize-none rounded-xl bg-surface p-2.5 text-xs leading-5 text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary"
+      />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="secondary" className="!h-8 !px-3 !text-xs" onClick={extract} disabled={!text.trim() || loading}>
+          {loading ? "분석 중…" : "자동 추출"}
+        </Button>
+      </div>
+
+      {status && <p className="text-xs text-muted">{status}</p>}
+
+      {items.length > 0 && (
+        <div className="space-y-2 border-t border-line pt-2.5">
+          <ul className="space-y-1.5">
+            {items.map((item, idx) => (
+              <li key={`${item.date}-${item.merchant}-${idx}`} className="flex items-center justify-between gap-2 rounded-xl bg-surface px-2.5 py-2 text-xs">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-ink">{item.merchant}</p>
+                  <p className="truncate text-[11px] text-muted">
+                    {item.date} · {CATEGORY_LABEL[item.category]}
+                    {item.eventTitle ? ` · 일정 연결: ${item.eventTitle}` : ""}
+                  </p>
+                </div>
+                <span className="shrink-0 font-semibold tabular-nums">{formatWon(item.amount)}</span>
+                <button
+                  type="button"
+                  onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                  aria-label="항목 제외"
+                  className="text-muted hover:text-critical"
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Button type="button" full className="!h-9 !text-xs" onClick={() => onImport(items)}>
+            {items.length}건 지출에 바로 추가
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
