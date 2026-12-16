@@ -20,7 +20,7 @@ cd server
   2. 응답의 `accessToken`을 오른쪽 위 Authorize에 넣습니다.
   3. 나머지 API를 부릅니다.
 - 로컬에서는 JWT 서명 키를 임시로 만듭니다. 서버를 다시 켜면 그전 토큰은 무효가 되니 다시 로그인합니다.
-- DB에 직접 붙으려면 `docker compose port postgres 5432`로 포트를 확인합니다. 사용자, 비밀번호, DB 이름은 모두 `planny`입니다.
+- DB에 직접 붙으려면 `docker compose port postgres 5432`로 포트를 확인합니다. 사용자, 비밀번호, DB 이름은 모두 `planny`입니다. compose의 포트는 `127.0.0.1`에만 열려서 같은 네트워크의 다른 컴퓨터에서는 접속할 수 없습니다.
 
 ### 트레이스와 메트릭 보기 (선택)
 
@@ -158,7 +158,7 @@ docker run -p 8080:8080 \
 - `src/lib/types.ts`가 바뀌면 서버의 요청, 응답 record도 함께 맞춥니다.
 - 새 패키지를 만들면 `package-info.java`에 `@NullMarked`를 붙입니다. null일 수 있는 값은 `@Nullable`로 표시합니다.
 - PostgreSQL 버전을 올릴 때는 `compose.yaml`과 테스트의 `TestcontainersConfiguration`을 같이 바꿉니다.
-- 비밀번호, 토큰, 키는 코드, 응답, 로그에 남기지 않습니다.
+- 비밀번호, 토큰, 키는 코드, 응답, 로그에 남기지 않습니다. 이메일이나 거래 내용 같은 값도 마찬가지라서, DB 제약 위반은 제약 이름과 SQLState만 남기고 pgjdbc의 `logServerErrorDetail`은 끈 채로 둡니다.
 
 ## 프론트와 연결할 때
 

@@ -1,9 +1,11 @@
 package com.planny.server.shared;
 
 import java.net.URI;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.hibernate.exception.ConstraintViolationException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -109,7 +111,9 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
      */
     @ExceptionHandler
     @Nullable ResponseEntity<Object> handleDataIntegrityViolation(DataIntegrityViolationException ex, WebRequest request) {
-        log.warn("DB 제약 위반: {} {}", request.getDescription(false), ex.getMostSpecificCause().getMessage());
+        // 예외 메시지에는 저장하려던 값(이메일, 거래 내용)이 들어갈 수 있어서 남기지 않는다. 제약 이름과 SQLState만 남긴다
+        log.warn("DB 제약 위반: {} constraint={} sqlState={}", request.getDescription(false),
+                constraintName(ex), sqlState(ex));
         HttpStatus status = HttpStatus.CONFLICT;
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status,
                 "다른 데이터와 맞지 않아 저장하지 못했습니다. 새로고침한 뒤 다시 시도해 주세요.");
@@ -143,6 +147,24 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
             }
         }
         return super.createResponseEntity(body, headers, statusCode, request);
+    }
+
+    private static String constraintName(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
+                return violation.getConstraintName();
+            }
+        }
+        return "unknown";
+    }
+
+    private static String sqlState(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && sql.getSQLState() != null) {
+                return sql.getSQLState();
+            }
+        }
+        return "unknown";
     }
 
     private static ProblemDetail validationProblem(List<FieldViolation> violations) {
