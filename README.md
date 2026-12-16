@@ -26,7 +26,7 @@ cp .env.example .env.local
 
 ## 서버
 
-`server/` 폴더에 API 서버(Spring Boot 4.2, Java 25, PostgreSQL 18)가 있어요. 가입과 로그인, 내 정보, 일정, 거래, 내 데이터 전체를 저장하고 Next.js BFF(`/api/auth/*`, `/api/app-data`, `/api/me`, `/api/events/*`, `/api/transactions/*`)와 httpOnly 쿠키로 연결돼요.
+`server/` 폴더에 API 서버(Spring Boot 4.2, Java 25, PostgreSQL 19)가 있어요. 가입과 로그인, 내 정보, 일정, 거래, 내 데이터 전체를 저장하고 Next.js BFF(`/api/auth/*`, `/api/app-data`, `/api/me`, `/api/events/*`, `/api/transactions/*`)와 httpOnly 쿠키로 연결돼요.
 
 ```bash
 cd server
@@ -126,4 +126,4 @@ npm run build         # Next.js 프로덕션 빌드
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · Zod · Gemini (`@google/genai`) · Claude (`@anthropic-ai/sdk`) · Tabler 아이콘 (`@tabler/icons-react`) · Wanted Sans 폰트
 
-서버: Java 25, Spring Boot 4.2, PostgreSQL 18, Spring Modulith, OpenTelemetry, Testcontainers
+서버: Java 25, Spring Boot 4.2, PostgreSQL 19, Spring Modulith, OpenTelemetry, Testcontainers

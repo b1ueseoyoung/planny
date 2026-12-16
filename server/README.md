@@ -2,7 +2,7 @@
 
 Planny의 API 서버입니다. 가입과 로그인, 내 정보(이름, 한 달 예산), 일정(AI 예측 결과 포함), 거래, 내 데이터 전체 내보내기와 바꾸기를 맡습니다. JSON 모양은 프론트의 `src/lib/types.ts`와 같습니다.
 
-- Java 25, Spring Boot 4.2, PostgreSQL 18
+- Java 25, Spring Boot 4.2, PostgreSQL 19
 - 아직 프론트와는 연결하지 않았습니다. 프론트는 지금처럼 localStorage를 씁니다.
 
 ## 실행
@@ -14,7 +14,7 @@ cd server
 ./gradlew bootRun
 ```
 
-- `compose.yaml`의 PostgreSQL 18 컨테이너가 함께 뜨고, Flyway가 스키마를 맞춥니다.
+- `compose.yaml`의 PostgreSQL 19 컨테이너가 함께 뜨고, Flyway가 스키마를 맞춥니다.
 - http://localhost:8080/swagger-ui.html 에서 API를 보고 바로 불러 볼 수 있습니다.
   1. `POST /api/v1/auth/signup`으로 가입합니다.
   2. 응답의 `accessToken`을 오른쪽 위 Authorize에 넣습니다.
@@ -36,7 +36,7 @@ Grafana LGTM 컨테이너가 함께 뜹니다. http://localhost:3001 에서 Temp
 ./gradlew build
 ```
 
-Docker가 켜져 있어야 합니다. 테스트는 Testcontainers로 실제 PostgreSQL 18을 띄워서 돕니다. 빌드는 아래도 함께 검사합니다.
+Docker가 켜져 있어야 합니다. 테스트는 Testcontainers로 실제 PostgreSQL 19을 띄워서 돕니다. 빌드는 아래도 함께 검사합니다.
 
 - 컴파일할 때 null 검사(NullAway): `@NullMarked` 패키지에서 null일 수 있는 값을 확인 없이 쓰면 컴파일이 실패합니다.
 - 모듈 경계(Spring Modulith): 모듈이 다른 모듈의 내부 클래스를 쓰면 `ModularityTests`가 실패합니다.

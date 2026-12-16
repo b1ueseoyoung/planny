@@ -17,7 +17,7 @@
 
 ## 서버 (`server/`)
 
-- Spring Boot 4.2, Java 25, PostgreSQL 18 API 서버예요. 실행 방법과 규칙은 `server/README.md`를 따라요.
+- Spring Boot 4.2, Java 25, PostgreSQL 19 API 서버예요. 실행 방법과 규칙은 `server/README.md`를 따라요.
 - API의 JSON 모양은 `src/lib/types.ts`와 같아야 해요. 서버의 요청, 응답 record와 `types.ts` 중 한쪽만 바뀌면 짚어 줘요.
 - 모든 조회와 수정은 토큰의 사용자 id로 걸러야 해요. 다른 사람의 데이터는 있어도 404로 답해요.
 - `db/migration`의 파일은 main에 들어간 뒤 고치면 안 되고, 바꿀 내용은 새 V 파일로 추가해요.
