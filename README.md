@@ -22,7 +22,8 @@ cp .env.example .env.local
 ```
 
 - **AI 예측·어시스턴트·코칭**: `.env.local`에 `GEMINI_API_KEY` 또는 `ANTHROPIC_API_KEY`를 넣으면 `/api/predict`가 AI로 문장을 이해하고, `/api/chat`(소비·일정 질문)과 `/api/insights/summary`(소비 분석 코칭)가 계산된 지표를 자연스럽게 설명해요. 키가 없어도 모든 기능이 규칙 기반으로 똑같이 정확하게 동작하며, 연결 상태는 `/settings`에서 확인할 수 있어요(`GET /api/status`).
-- **서버 연동**: `.env.local`에 `PLANNY_SERVER_URL=http://localhost:8080`을 넣고 아래 Spring Boot 서버를 켜면 `/login`과 `/settings`에서 가입·로그인·자동 동기화를 쓸 수 있어요. 로그아웃하면 계정 데이터(거래, 일정, 고정 지출, 목표, 예산)를 이 기기에서 지우고 처음 안내가 다시 나와요. 서버에 저장되지 않은 변경이 있으면 지우기 전에 한 번 물어요. 계정 탈퇴는 기기 데이터를 그대로 남겨요.
+- **서버 연동**: `.env.local`에 `PLANNY_SERVER_URL=http://localhost:8080`을 넣고 아래 Spring Boot 서버를 켜면 `/login`과 `/settings`에서 가입·로그인·자동 동기화를 쓸 수 있어요.
+- **로그아웃**: 계정 데이터(거래, 일정, 고정 지출, 목표, 예산)를 이 기기에서 지우고 처음 안내가 다시 나와요. 서버에 저장되지 않은 변경이 있으면 지우기 전에 한 번 물어요. 계정 탈퇴는 기기 데이터를 그대로 남겨요.
 
 ## 서버
 
