@@ -167,4 +167,35 @@ class MeTests {
         return jdbc.sql("SELECT id FROM users WHERE email = ?").param(user.email().toLowerCase(Locale.ROOT))
                 .query(UUID.class).single();
     }
+
+    @Test
+    void rejectsUnknownCategoryInSavedGoals() {
+        var user = TestAccounts.signUp(mvc);
+        String body = """
+                {"fixedExpenses": [], "monthlyBudgets": {},
+                 "savedGoals": {"2026-12": {"not-a-category": 0.3}}, "excludedCategories": []}""";
+
+        assertThat(mvc.put().uri("/api/v1/me/preferences").header(HttpHeaders.AUTHORIZATION, user.bearer())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.code").isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void readsPreferencesStoredWithUnknownCategoryKey() {
+        var user = TestAccounts.signUp(mvc);
+        // 검사를 넣기 전에 저장된 값처럼 알 수 없는 키가 섞인 채로 DB에 직접 넣는다
+        jdbc.sql("UPDATE users SET preferences = ?::jsonb WHERE email = ?")
+                .param("""
+                        {"fixedExpenses": [], "monthlyBudgets": {},
+                         "savedGoals": {"2026-12": {"meal": 0.3, "legacy-key": 0.5}}, "excludedCategories": []}""")
+                .param(user.email())
+                .update();
+
+        assertThat(mvc.get().uri("/api/v1/me/preferences").header(HttpHeaders.AUTHORIZATION, user.bearer()))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.savedGoals")
+                .isEqualTo(java.util.Map.of("2026-12", java.util.Map.of("meal", 0.3)));
+    }
 }

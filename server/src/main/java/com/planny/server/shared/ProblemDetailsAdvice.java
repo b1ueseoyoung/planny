@@ -72,6 +72,11 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
     @Override
     protected @Nullable ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        // 본문을 읽는 도중 한도를 넘으면 Jackson이 IOException을 감싸서 올라온다. 형식 오류(400)가 아니라 413이다
+        PayloadTooLargeException tooLarge = RequestSizeLimitFilter.findTooLarge(ex);
+        if (tooLarge != null) {
+            return tooLarge(tooLarge, request);
+        }
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status,
                 "요청 본문을 읽을 수 없습니다. JSON 형식과 값을 확인해 주세요.");
         problem.setProperty("code", "MALFORMED_REQUEST");
@@ -81,6 +86,16 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
                     "형식이 맞지 않거나 허용되지 않는 값입니다")));
         }
         return handleExceptionInternal(ex, problem, headers, status, request);
+    }
+
+    @ExceptionHandler
+    @Nullable ResponseEntity<Object> handlePayloadTooLarge(PayloadTooLargeException ex, WebRequest request) {
+        return tooLarge(ex, request);
+    }
+
+    private @Nullable ResponseEntity<Object> tooLarge(PayloadTooLargeException ex, WebRequest request) {
+        ApiException problem = RequestSizeLimitFilter.payloadTooLarge(ex.limit());
+        return handleExceptionInternal(ex, problem.getBody(), new HttpHeaders(), HttpStatus.CONTENT_TOO_LARGE, request);
     }
 
     /** 토큰이 없거나(UNAUTHORIZED) 만료, 위조된 토큰(INVALID_TOKEN). 프론트는 INVALID_TOKEN이면 토큰을 새로 받는다. */

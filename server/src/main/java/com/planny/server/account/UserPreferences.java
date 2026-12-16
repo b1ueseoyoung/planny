@@ -1,6 +1,7 @@
 package com.planny.server.account;
 
 import com.planny.server.shared.Category;
+import com.planny.server.shared.CategoryCode;
 import com.planny.server.shared.Won;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
@@ -10,6 +11,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -21,7 +23,7 @@ import org.jspecify.annotations.Nullable;
 public record UserPreferences(
         @NotNull @Size(max = 100) List<@NotNull @Valid FixedExpenseDto> fixedExpenses,
         @NotNull @Size(max = 120) Map<@Pattern(regexp = "^\\d{4}-\\d{2}$") String, @NotNull @Min(0) @Max(Won.MAX) Long> monthlyBudgets,
-        @NotNull @Size(max = 120) Map<@Pattern(regexp = "^\\d{4}-\\d{2}$") String, @NotNull @Size(max = 20) Map<@NotNull String, @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double>> savedGoals,
+        @NotNull @Size(max = 120) Map<@Pattern(regexp = "^\\d{4}-\\d{2}$") String, @NotNull @Size(max = 20) Map<@NotNull @CategoryCode String, @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double>> savedGoals,
         @NotNull @Size(max = 20) List<@NotNull Category> excludedCategories) {
 
     public static UserPreferences empty() {
@@ -36,7 +38,27 @@ public record UserPreferences(
         return new UserPreferences(
                 raw.fixedExpenses() == null ? List.of() : List.copyOf(raw.fixedExpenses()),
                 raw.monthlyBudgets() == null ? Map.of() : Map.copyOf(raw.monthlyBudgets()),
-                raw.savedGoals() == null ? Map.of() : Map.copyOf(raw.savedGoals()),
+                raw.savedGoals() == null ? Map.of() : withKnownCategories(raw.savedGoals()),
                 raw.excludedCategories() == null ? List.of() : raw.excludedCategories().stream().distinct().toList());
+    }
+
+    /**
+     * 목표 안쪽 키는 카테고리만 허용한다. 검사를 넣기 전에 저장된 알 수 없는 키 때문에 조회가 깨지지 않게,
+     * 읽을 때 걸러서 응답에서 뺀다.
+     */
+    private static Map<String, Map<String, Double>> withKnownCategories(Map<String, Map<String, Double>> goals) {
+        Map<String, Map<String, Double>> result = new LinkedHashMap<>();
+        goals.forEach((month, perCategory) -> {
+            Map<String, Double> known = new LinkedHashMap<>();
+            if (perCategory != null) {
+                perCategory.forEach((category, ratio) -> {
+                    if (Category.isCode(category) && ratio != null) {
+                        known.put(category, ratio);
+                    }
+                });
+            }
+            result.put(month, Map.copyOf(known));
+        });
+        return Map.copyOf(result);
     }
 }

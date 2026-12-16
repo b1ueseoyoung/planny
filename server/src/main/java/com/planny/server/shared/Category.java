@@ -29,6 +29,16 @@ public enum Category {
         return code;
     }
 
+    /** 소문자 코드가 있는 카테고리인지 (예외 없이 확인) */
+    public static boolean isCode(String code) {
+        for (Category category : values()) {
+            if (category.code.equals(code)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @JsonCreator
     public static Category fromCode(String code) {
         for (Category category : values()) {
