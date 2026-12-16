@@ -20,13 +20,13 @@ import {
   type Category,
   type EventType,
   type PredictedItem,
-} from "@/lib/types";
+} from "@planny/core/types";
 import { useAppData } from "@/lib/store";
-import { addDays, formatDateKo, formatRangeKo, isSupportedDate, MAX_DATE, MIN_DATE } from "@/lib/date";
-import { formatCompact, formatSignedWon, formatWon } from "@/lib/format";
-import { predictionTotal } from "@/lib/forecast";
-import { tangibleLabel } from "@/lib/home-summary";
-import { CATEGORY_LABEL, EVENT_TYPE_LABEL } from "@/lib/categories";
+import { addDays, formatDateKo, formatRangeKo, isSupportedDate, MAX_DATE, MIN_DATE } from "@planny/core/date";
+import { formatCompact, formatSignedWon, formatWon } from "@planny/core/format";
+import { predictionTotal } from "@planny/core/forecast";
+import { tangibleLabel } from "@planny/core/home-summary";
+import { CATEGORY_LABEL, EVENT_TYPE_LABEL } from "@planny/core/categories";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";

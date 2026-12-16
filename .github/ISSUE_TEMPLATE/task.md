@@ -20,7 +20,7 @@ title: "<종류>: "
 
 ## 참고
 
-<!-- src/lib/types.ts를 바꿀 예정이면 여기에 꼭 적어 주세요 -->
+<!-- packages/core/src/types.ts를 바꿀 예정이면 여기에 꼭 적어 주세요 -->
 
 -
 

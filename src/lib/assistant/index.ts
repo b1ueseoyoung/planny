@@ -3,12 +3,12 @@
 // 2) 일반 질문이면 engine.ts가 코드로 모든 숫자·일정·사람·예산을 정확히 계산한다.
 // 3) AI 키(GEMINI_API_KEY 또는 ANTHROPIC_API_KEY)가 있으면 계산된 facts만 넘겨 문장을 자연스럽게 다듬고,
 //    키가 없거나 실패하면 계산된 규칙 답변을 그대로 돌려준다.
-import { buildHistorySummary } from "../history";
+import { buildHistorySummary } from "@planny/core/history";
 import { getPredictStatus, predictEvent, type AiOptions } from "../predict";
 import { logAiFailure } from "../api/log-ai-error";
-import { answerQuestion, buildCreateEventAnswer, extractCreateEventText } from "./engine";
+import { answerQuestion, buildCreateEventAnswer, extractCreateEventText } from "@planny/core/assistant/engine";
 import { polishWithClaude, polishWithGemini } from "./llm";
-import type { ChatRequest, ChatResponse } from "./types";
+import type { ChatRequest, ChatResponse } from "@planny/core/assistant/types";
 
 export async function respondToChat(req: ChatRequest, options: AiOptions = {}): Promise<ChatResponse> {
   const ctx = {

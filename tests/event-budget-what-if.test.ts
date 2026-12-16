@@ -3,9 +3,9 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EventBudgetWhatIf, eventBudgetCategories } from "../src/components/events/EventBudgetWhatIf";
-import { computeMonthForecast } from "../src/lib/forecast";
-import { budgetActionTip } from "../src/lib/suggestions";
-import type { AppData, EventPrediction, MonthForecast } from "../src/lib/types";
+import { computeMonthForecast } from "@planny/core/forecast";
+import { budgetActionTip } from "@planny/core/suggestions";
+import type { AppData, EventPrediction, MonthForecast } from "@planny/core/types";
 
 const today = "2026-07-31";
 const prediction: EventPrediction = {

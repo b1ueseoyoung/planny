@@ -1,10 +1,10 @@
 "use client";
 
 import { useId, useState } from "react";
-import { ADJUSTABLE_CATEGORIES, CATEGORY_LABEL } from "@/lib/categories";
-import { computeMonthForecast, compareBudgetScenario } from "@/lib/forecast";
-import { formatSignedWon, formatWon } from "@/lib/format";
-import { budgetActionTip } from "@/lib/suggestions";
+import { ADJUSTABLE_CATEGORIES, CATEGORY_LABEL } from "@planny/core/categories";
+import { computeMonthForecast, compareBudgetScenario } from "@planny/core/forecast";
+import { formatSignedWon, formatWon } from "@planny/core/format";
+import { budgetActionTip } from "@planny/core/suggestions";
 import type {
   Adjustments,
   AppData,
@@ -15,7 +15,7 @@ import type {
   MonthForecast,
   MonthlyBudgets,
   Suggestion,
-} from "@/lib/types";
+} from "@planny/core/types";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 

@@ -1,7 +1,7 @@
 "use client";
 
-import type { Adjustments, Suggestion } from "@/lib/types";
-import { formatCompact } from "@/lib/format";
+import type { Adjustments, Suggestion } from "@planny/core/types";
+import { formatCompact } from "@planny/core/format";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 

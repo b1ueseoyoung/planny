@@ -1,7 +1,7 @@
 import { IconTrendingDown, IconTrendingUp } from "@tabler/icons-react";
-import type { MonthComparison } from "@/lib/insights";
-import { CATEGORY_LABEL } from "@/lib/categories";
-import { formatCompact, formatWon } from "@/lib/format";
+import type { MonthComparison } from "@planny/core/insights";
+import { CATEGORY_LABEL } from "@planny/core/categories";
+import { formatCompact, formatWon } from "@planny/core/format";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 

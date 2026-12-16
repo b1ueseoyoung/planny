@@ -1,4 +1,4 @@
-import type { UnderstoodEvent } from "../../src/lib/predict/types";
+import type { UnderstoodEvent } from "@planny/core/predict/types";
 import type { CaseResult, CheckResult, EvaluationCase, ItemExpectation } from "./types";
 
 const normalized = (value: string) => value.replace(/\s+/g, "").toLowerCase();

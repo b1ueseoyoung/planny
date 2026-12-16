@@ -27,7 +27,7 @@ class ApiDocsConfig {
                         .version("v1")
                         .description("""
                                 AI 기반 미래 소비 예측 캘린더 Planny의 API 서버입니다.
-                                JSON 모양은 프론트의 src/lib/types.ts와 같고, 오류는 모두 RFC 9457 Problem Details로 답합니다.
+                                JSON 모양은 프론트의 packages/core/src/types.ts와 같고, 오류는 모두 RFC 9457 Problem Details로 답합니다.
                                 가입이나 로그인 응답의 accessToken을 Authorize에 넣으면 나머지 API를 바로 불러 볼 수 있습니다."""))
                 .components(new Components().addSecuritySchemes(BEARER, new SecurityScheme()
                         .type(SecurityScheme.Type.HTTP)

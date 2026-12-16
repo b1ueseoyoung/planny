@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { IconPlus, IconRepeat, IconTrash } from "@tabler/icons-react";
-import { CATEGORIES, type Category } from "@/lib/types";
+import { CATEGORIES, type Category } from "@planny/core/types";
 import { useAppData } from "@/lib/store";
-import { CATEGORY_LABEL } from "@/lib/categories";
-import { formatWon } from "@/lib/format";
+import { CATEGORY_LABEL } from "@planny/core/categories";
+import { formatWon } from "@planny/core/format";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";

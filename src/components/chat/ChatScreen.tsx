@@ -16,14 +16,14 @@ import {
   buildCreateEventAnswer,
   buildStarterQuestions,
   extractCreateEventText,
-} from "@/lib/assistant/engine";
+} from "@planny/core/assistant/engine";
 import { MAX_QUESTION_LENGTH } from "@/lib/assistant/request";
-import type { ChatLink, ChatResponse, ChatTurn, SuggestedEventAction } from "@/lib/assistant/types";
-import { formatRangeKo } from "@/lib/date";
-import { formatCompact, formatWon } from "@/lib/format";
-import { buildHistorySummary } from "@/lib/history";
-import { estimateCosts } from "@/lib/predict/estimate";
-import { understandByRules } from "@/lib/predict/rules";
+import type { ChatLink, ChatResponse, ChatTurn, SuggestedEventAction } from "@planny/core/assistant/types";
+import { formatRangeKo } from "@planny/core/date";
+import { formatCompact, formatWon } from "@planny/core/format";
+import { buildHistorySummary } from "@planny/core/history";
+import { estimateCosts } from "@planny/core/predict/estimate";
+import { understandByRules } from "@planny/core/predict/rules";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 

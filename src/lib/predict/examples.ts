@@ -1,7 +1,7 @@
 // AI 프롬프트에 넣는 예시 (few-shot). SYSTEM_PROMPT의 규칙 중 AI가 자주 헷갈리는 것을 하나씩 보여준다.
 // 예시는 응답 스키마(UnderstoodEventRaw)와 같은 모양이라 필드가 바뀌면 여기서 타입 오류가 난다.
 // 금액은 2026년 한국 물가 기준 대략값이다. 고칠 땐 notes의 설명과 숫자가 맞는지도 같이 본다.
-import { formatDateKo } from "../date";
+import { formatDateKo } from "@planny/core/date";
 import type { UnderstoodEventRaw } from "./schema";
 
 interface PromptExample {

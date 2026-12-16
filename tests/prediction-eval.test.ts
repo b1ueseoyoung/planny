@@ -4,7 +4,7 @@ import { CASES } from "../evals/prediction/cases";
 import { scoreCase, summarize } from "../evals/prediction/score";
 import { evaluate, parseArgs } from "../evals/prediction/run.mjs";
 import { PROMPT_EXAMPLES } from "../src/lib/predict/examples";
-import type { UnderstoodEvent } from "../src/lib/predict/types";
+import type { UnderstoodEvent } from "@planny/core/predict/types";
 
 function output(patch: Partial<UnderstoodEvent> = {}): UnderstoodEvent {
   return {

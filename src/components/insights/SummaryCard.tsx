@@ -1,6 +1,6 @@
 import { IconBulb, IconSparkles, IconTrendingDown, IconTrendingUp } from "@tabler/icons-react";
-import type { InsightReport } from "@/lib/insights";
-import { formatCompact, formatWon } from "@/lib/format";
+import type { InsightReport } from "@planny/core/insights";
+import { formatCompact, formatWon } from "@planny/core/format";
 import { Card } from "@/components/ui/Card";
 
 /** 최근 N일 총지출, 이전 기간 대비 변화, 한 줄 요약(및 AI 코칭)과 눈에 띄는 점 */

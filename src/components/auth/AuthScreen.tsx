@@ -7,7 +7,7 @@ import { useAppData } from "@/lib/store";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { resolveUploadLocal, type AuthMode } from "@/lib/session-reset";
+import { resolveUploadLocal, type AuthMode } from "@planny/core/session-reset";
 
 export function AuthScreen() {
   const router = useRouter();

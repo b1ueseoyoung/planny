@@ -1,7 +1,7 @@
-import type { AppData, ISODate, MonthForecast } from "@/lib/types";
-import { CATEGORY_LABEL } from "@/lib/categories";
-import { formatCompact } from "@/lib/format";
-import { categoryOutlook } from "@/lib/home-summary";
+import type { AppData, ISODate, MonthForecast } from "@planny/core/types";
+import { CATEGORY_LABEL } from "@planny/core/categories";
+import { formatCompact } from "@planny/core/format";
+import { categoryOutlook } from "@planny/core/home-summary";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 
 const TONES = [

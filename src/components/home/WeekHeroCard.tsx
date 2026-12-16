@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { IconChevronDown, IconChevronUp, IconTrendingDown, IconTrendingUp } from "@tabler/icons-react";
-import type { Adjustments, AppData, FixedExpense, ISODate, MonthForecast, MonthlyBudgets } from "@/lib/types";
-import { monthKey } from "@/lib/date";
-import { formatCompact } from "@/lib/format";
-import { dailyBudgetOf, type WeekSummary } from "@/lib/home-summary";
+import type { Adjustments, AppData, FixedExpense, ISODate, MonthForecast, MonthlyBudgets } from "@planny/core/types";
+import { monthKey } from "@planny/core/date";
+import { formatCompact } from "@planny/core/format";
+import { dailyBudgetOf, type WeekSummary } from "@planny/core/home-summary";
 import { Card } from "@/components/ui/Card";
 import { MonthCalendar } from "./MonthCalendar";
 import { WeekStrip } from "./WeekStrip";

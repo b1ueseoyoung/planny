@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: buildSecurityHeaders(process.env.NODE_ENV !== "production") }];
   },
+  // 공용 패키지는 빌드하지 않은 TypeScript라서 Next가 같이 변환한다
+  transpilePackages: ["@planny/core"],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

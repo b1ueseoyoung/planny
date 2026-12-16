@@ -6,11 +6,11 @@ import {
   IconCircleCheck,
   IconFlame,
 } from "@tabler/icons-react";
-import type { Adjustments, AppData, FixedExpense, ISODate, MonthForecast, MonthlyBudgets } from "@/lib/types";
-import { monthEnd, monthKey, monthStart } from "@/lib/date";
-import { formatCompact, formatSignedWon } from "@/lib/format";
-import { dailySpend } from "@/lib/forecast";
-import { budgetStreak } from "@/lib/home-summary";
+import type { Adjustments, AppData, FixedExpense, ISODate, MonthForecast, MonthlyBudgets } from "@planny/core/types";
+import { monthEnd, monthKey, monthStart } from "@planny/core/date";
+import { formatCompact, formatSignedWon } from "@planny/core/format";
+import { dailySpend } from "@planny/core/forecast";
+import { budgetStreak } from "@planny/core/home-summary";
 import { StatusBadge, statusMessage } from "@/components/ui/StatusBadge";
 
 const TILE = "rounded-3xl bg-surface p-4 ring-1 ring-line";

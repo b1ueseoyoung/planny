@@ -1,8 +1,8 @@
 import { IconCheck } from "@tabler/icons-react";
-import type { Adjustments, AppData, FixedExpense, ISODate, MonthKey, MonthlyBudgets } from "@/lib/types";
-import { dayOfWeek, daysInMonth, formatDateKo, monthEnd, monthStart, WEEKDAYS_KO } from "@/lib/date";
-import { formatCompact } from "@/lib/format";
-import { budgetForMonth, dailySpend, type DaySpend } from "@/lib/forecast";
+import type { Adjustments, AppData, FixedExpense, ISODate, MonthKey, MonthlyBudgets } from "@planny/core/types";
+import { dayOfWeek, daysInMonth, formatDateKo, monthEnd, monthStart, WEEKDAYS_KO } from "@planny/core/date";
+import { formatCompact } from "@planny/core/format";
+import { budgetForMonth, dailySpend, type DaySpend } from "@planny/core/forecast";
 import { DayDot, daySpendLabel } from "./DayDot";
 
 interface Props {

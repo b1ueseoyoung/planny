@@ -1,5 +1,5 @@
-import type { MonthlyTrendPoint } from "@/lib/insights";
-import { formatCompact } from "@/lib/format";
+import type { MonthlyTrendPoint } from "@planny/core/insights";
+import { formatCompact } from "@planny/core/format";
 import { Card, CardTitle } from "@/components/ui/Card";
 
 /** 최근 6개월 월별 소비 금액과 예산 대비 초과 여부를 막대 그래프로 보여준다 */

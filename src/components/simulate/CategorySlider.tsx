@@ -1,8 +1,8 @@
 "use client";
 
-import type { Category } from "@/lib/types";
-import { CATEGORY_LABEL } from "@/lib/categories";
-import { formatCompact, formatWon } from "@/lib/format";
+import type { Category } from "@planny/core/types";
+import { CATEGORY_LABEL } from "@planny/core/categories";
+import { formatCompact, formatWon } from "@planny/core/format";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 
 const CATEGORY_TIPS: Partial<Record<Category, string>> = {

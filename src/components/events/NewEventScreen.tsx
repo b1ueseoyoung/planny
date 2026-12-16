@@ -3,18 +3,18 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { IconLoader2, IconRepeat, IconSparkles } from "@tabler/icons-react";
-import type { HistorySummary, PredictResponse } from "@/lib/types";
+import type { HistorySummary, PredictResponse } from "@planny/core/types";
 import { useAppData } from "@/lib/store";
 import { fetchPrediction } from "@/lib/api";
-import { MAX_TEXT_LENGTH } from "@/lib/predict/limits";
-import { buildHistorySummary } from "@/lib/history";
-import { formatDateKo, isSupportedDate, MAX_DATE, MIN_DATE } from "@/lib/date";
+import { MAX_TEXT_LENGTH } from "@planny/core/predict/limits";
+import { buildHistorySummary } from "@planny/core/history";
+import { formatDateKo, isSupportedDate, MAX_DATE, MIN_DATE } from "@planny/core/date";
 import {
   expandRecurringPrediction,
   MAX_RECURRENCE_COUNT,
   RECURRENCE_LABEL,
   type RecurrenceFrequency,
-} from "@/lib/recurrence";
+} from "@planny/core/recurrence";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";

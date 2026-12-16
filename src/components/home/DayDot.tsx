@@ -1,7 +1,7 @@
 import { IconCheck } from "@tabler/icons-react";
-import type { DaySpend } from "@/lib/forecast";
-import { formatDateKo } from "@/lib/date";
-import { formatCompact } from "@/lib/format";
+import type { DaySpend } from "@planny/core/forecast";
+import { formatDateKo } from "@planny/core/date";
+import { formatCompact } from "@planny/core/format";
 
 const SIZE = { s: "size-[7px]", m: "size-[11px]", l: "size-[15px]" } as const;
 

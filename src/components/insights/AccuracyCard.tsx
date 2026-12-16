@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { IconTargetArrow } from "@tabler/icons-react";
-import type { PredictionAccuracyReport } from "@/lib/insights";
-import { formatDateKo } from "@/lib/date";
-import { formatCompact, formatWon } from "@/lib/format";
+import type { PredictionAccuracyReport } from "@planny/core/insights";
+import { formatDateKo } from "@planny/core/date";
+import { formatCompact, formatWon } from "@planny/core/format";
 import { Card, CardTitle } from "@/components/ui/Card";
 
 /** 예상 지출 vs 실제 지출 정확도 리포트 카드 */

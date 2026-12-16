@@ -1,5 +1,5 @@
 import { IconAlertCircle, IconAlertTriangle, IconCircleCheck } from "@tabler/icons-react";
-import type { BudgetStatus } from "@/lib/types";
+import type { BudgetStatus } from "@planny/core/types";
 
 /** 예산 상태 표시. 색만으로 구분하지 않도록 아이콘과 글자를 항상 같이 보여준다. */
 const STATUS = {

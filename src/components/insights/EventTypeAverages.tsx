@@ -1,6 +1,6 @@
-import type { InsightReport } from "@/lib/insights";
-import { EVENT_TYPE_LABEL } from "@/lib/categories";
-import { formatWon } from "@/lib/format";
+import type { InsightReport } from "@planny/core/insights";
+import { EVENT_TYPE_LABEL } from "@planny/core/categories";
+import { formatWon } from "@planny/core/format";
 import { Card, CardTitle } from "@/components/ui/Card";
 
 /** 지난 일정의 종류별 평균 실제 지출 (새 일정 예측의 기준이 되는 값) */

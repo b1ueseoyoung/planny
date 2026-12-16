@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { AppData, FixedExpense, MonthForecast } from "../src/lib/types";
-import { buildSmartAlerts } from "../src/lib/alerts";
-import { exportTransactionsToCsv } from "../src/lib/csv-export";
-import { parseCardCsv } from "../src/lib/csv-import";
-import { buildMonthlyTrend } from "../src/lib/insights";
-import { computeSplit, formatSplitShareText } from "../src/lib/split";
+import type { AppData, FixedExpense, MonthForecast } from "@planny/core/types";
+import { buildSmartAlerts } from "@planny/core/alerts";
+import { exportTransactionsToCsv } from "@planny/core/csv-export";
+import { parseCardCsv } from "@planny/core/csv-import";
+import { buildMonthlyTrend } from "@planny/core/insights";
+import { computeSplit, formatSplitShareText } from "@planny/core/split";
 
 test("buildSmartAlerts가 예산 초과·내일 큰 일정·3일 내 고정 지출·미기록 지난 일정을 우선순위대로 생성한다", () => {
   const data: AppData = {

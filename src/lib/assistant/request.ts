@@ -1,8 +1,8 @@
 // POST /api/chat 요청 본문 검증 (Zod v4)
 import * as z from "zod/v4";
-import { CATEGORIES, EVENT_TYPES } from "../types";
+import { CATEGORIES, EVENT_TYPES } from "@planny/core/types";
 import { isISODate } from "../predict/schema";
-import type { ChatRequest } from "./types";
+import type { ChatRequest } from "@planny/core/assistant/types";
 
 export const MAX_CHAT_BODY_BYTES = 256 * 1024;
 export const MAX_QUESTION_LENGTH = 300;

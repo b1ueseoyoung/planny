@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyExplicitCosts } from "../src/lib/predict/explicit-costs";
-import { understandByRules } from "../src/lib/predict/rules";
-import { mockPredict } from "../src/lib/predict/mock";
+import { applyExplicitCosts } from "@planny/core/predict/explicit-costs";
+import { understandByRules } from "@planny/core/predict/rules";
+import { mockPredict } from "@planny/core/predict/mock";
 import { sanitizeUnderstood } from "../src/lib/predict/schema";
-import { estimateCosts } from "../src/lib/predict/estimate";
-import type { HistorySummary, PredictRequest } from "../src/lib/types";
-import type { UnderstoodEvent } from "../src/lib/predict/types";
+import { estimateCosts } from "@planny/core/predict/estimate";
+import type { HistorySummary, PredictRequest } from "@planny/core/types";
+import type { UnderstoodEvent } from "@planny/core/predict/types";
 
 const history: HistorySummary = { dailyAverageByCategory: {}, pastEvents: [{
   id: "past", title: "뮤지컬과 식사", startDate: "2027-02-10", eventType: "performance",

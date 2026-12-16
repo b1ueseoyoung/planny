@@ -1,6 +1,6 @@
-import type { ISODate } from "@/lib/types";
-import type { DaySpend } from "@/lib/forecast";
-import { WEEKDAYS_KO } from "@/lib/date";
+import type { ISODate } from "@planny/core/types";
+import type { DaySpend } from "@planny/core/forecast";
+import { WEEKDAYS_KO } from "@planny/core/date";
 import { DayDot, daySpendLabel } from "./DayDot";
 
 /** 이번 주 7일 줄: 요일, 날짜, 점. 오늘은 파란 알약, 고른 날은 테두리 */
