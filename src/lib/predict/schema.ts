@@ -52,12 +52,37 @@ export const SYSTEM_PROMPT = `너는 한국 사용자의 일정 문장을 읽고
 
 ${formatPromptExamples()}`;
 
+const MAX_PROMPT_PAST_EVENTS = 10;
+
+/**
+ * 외부 AI에 보내는 소비 이력을 최소화한다.
+ * 내부 id·세부 항목 라벨 등은 제거하고, 금액 추정에 필요한 요약(일평균·최근 10건의 종류/장소/일수/총액)만 남긴다.
+ */
+export function minimizeHistoryForPrompt(history: PredictRequest["history"]) {
+  const daily: Record<string, number> = {};
+  for (const [category, amount] of Object.entries(history.dailyAverageByCategory)) {
+    if (typeof amount === "number" && amount > 0) daily[category] = Math.round(amount);
+  }
+  const pastEvents = history.pastEvents.slice(0, MAX_PROMPT_PAST_EVENTS).map((e) => ({
+    type: e.eventType,
+    location: e.location ? e.location.slice(0, 20) : null,
+    days: e.days && e.days > 1 ? e.days : 1,
+    total: Math.round(e.total),
+    byCategory: Object.fromEntries(e.items.map((item) => [item.category, Math.round(item.amount)])),
+  }));
+  return {
+    dailyAverageByCategory: daily,
+    pastEvents,
+    ...(history.calibration ? { calibration: history.calibration } : {}),
+  };
+}
+
 /** AI에게 보내는 사용자 메시지 */
 export function buildUserMessage(req: PredictRequest): string {
   return [
     `오늘: ${req.today} (${formatDateKo(req.today)})`,
     `기본 날짜: ${req.defaultDate}`,
-    `과거 소비 요약: ${JSON.stringify(req.history)}`,
+    `과거 소비 요약: ${JSON.stringify(minimizeHistoryForPrompt(req.history))}`,
     `일정: ${req.text}`,
   ].join("\n");
 }

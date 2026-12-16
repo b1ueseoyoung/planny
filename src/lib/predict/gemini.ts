@@ -1,6 +1,5 @@
 // 서버 전용: Gemini로 일정 문장을 이해한다. (무료 등급으로 쓸 수 있음)
-// 무료 등급은 보낸 내용이 구글 모델 개선에 쓰일 수 있어요. 지금은 샘플 데이터라 괜찮지만,
-// TODO: 실제 사용자 소비 내역을 보낼 땐 유료 등급으로 바꾸거나 보내는 정보를 최소화하기
+// buildUserMessage는 내부 id·상세 제목을 제외한 최소 소비 요약만 전송한다 (실서비스 배포 시 유료 등급 전환 권장).
 import { GoogleGenAI } from "@google/genai";
 import * as z from "zod/v4";
 import type { PredictRequest } from "../types";

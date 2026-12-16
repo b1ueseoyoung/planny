@@ -3,10 +3,25 @@ import type { InsightReport } from "@/lib/insights";
 import { formatCompact, formatWon } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 
-/** 최근 N일 총지출, 이전 기간 대비 변화, 한 줄 요약과 눈에 띄는 점 */
-export function SummaryCard({ report, narrative }: { report: InsightReport; narrative?: string }) {
+/** 최근 N일 총지출, 이전 기간 대비 변화, 한 줄 요약(및 AI 코칭)과 눈에 띄는 점 */
+export function SummaryCard({
+  report,
+  narrative,
+  aiCoaching,
+  aiLoading,
+  aiNotice,
+  onRequestAiCoaching,
+}: {
+  report: InsightReport;
+  narrative?: string;
+  aiCoaching?: { summary: string; source: "ai" | "rules" } | null;
+  aiLoading?: boolean;
+  aiNotice?: string | null;
+  onRequestAiCoaching?: () => void;
+}) {
   const diff = report.total - report.previousTotal;
   const more = diff > 0;
+  const displayedNarrative = aiCoaching?.summary ?? narrative;
 
   return (
     <Card>
@@ -24,11 +39,27 @@ export function SummaryCard({ report, narrative }: { report: InsightReport; narr
         </p>
       )}
 
-      {narrative && (
-        <p className="mt-3 flex gap-2 rounded-2xl bg-ai/10 px-3 py-2.5 text-xs leading-5 text-ink">
-          <IconSparkles size={15} className="mt-0.5 shrink-0 text-ai" aria-hidden />
-          <span>{narrative}</span>
-        </p>
+      {displayedNarrative && (
+        <div className="mt-3 rounded-2xl bg-ai/10 px-3.5 py-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-ai">
+              <IconSparkles size={13} aria-hidden />
+              {aiCoaching?.source === "ai" ? "AI 맞춤 코칭" : "소비 요약"}
+            </span>
+            {onRequestAiCoaching && (
+              <button
+                type="button"
+                onClick={onRequestAiCoaching}
+                disabled={aiLoading}
+                className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-ai ring-1 ring-ai/25 transition hover:bg-ai/15 disabled:opacity-50"
+              >
+                {aiLoading ? "정리 중…" : aiCoaching ? "다시 코칭" : "AI 코칭"}
+              </button>
+            )}
+          </div>
+          <p className="mt-1.5 text-xs leading-5 text-ink">{displayedNarrative}</p>
+          {aiNotice && <p className="mt-1.5 text-[11px] text-muted">{aiNotice}</p>}
+        </div>
       )}
 
       {report.highlights.length > 0 && (
