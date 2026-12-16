@@ -8,8 +8,10 @@ import { useAppData } from "@/lib/store";
 import { addMonths, formatMonthKo, isSupportedDate, monthKey, monthStart } from "@/lib/date";
 import { computeMonthForecast } from "@/lib/forecast";
 import { weekLabelKo, weekRange, weekSummary } from "@/lib/home-summary";
+import { buildSmartAlerts } from "@/lib/alerts";
 import { LinkButton } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { AlertBanner } from "./AlertBanner";
 import { WeekHeroCard } from "./WeekHeroCard";
 import { DayDetail } from "./DayDetail";
 import { ForecastTiles } from "./ForecastTiles";
@@ -53,6 +55,10 @@ export function HomeScreen() {
   const week = useMemo(
     () => weekSummary(data, today, fixedExpenses, currentMonthGoal),
     [data, today, fixedExpenses, currentMonthGoal],
+  );
+  const alerts = useMemo(
+    () => buildSmartAlerts(data, today, forecast, fixedExpenses),
+    [data, today, forecast, fixedExpenses],
   );
 
   function moveMonth(diff: number) {
@@ -113,6 +119,8 @@ export function HomeScreen() {
           )}
         </div>
       </header>
+
+      <AlertBanner alerts={alerts} today={today} />
 
       {hasActiveGoal && (
         <Link
