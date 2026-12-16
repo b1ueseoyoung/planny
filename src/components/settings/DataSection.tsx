@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { IconCheck, IconDownload, IconEraser, IconRotate, IconSparkles, IconUpload } from "@tabler/icons-react";
+import { IconCheck, IconDownload, IconEraser, IconRotate, IconSparkles, IconTableExport, IconUpload } from "@tabler/icons-react";
 import { useAppData } from "@/lib/store";
 import { parseBackupJson, serializeBackup } from "@/lib/backup-json";
+import { exportTransactionsToCsv } from "@/lib/csv-export";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 
-/** 저장된 데이터 요약 + JSON 백업/복원 + 빈 가계부·샘플 초기화 */
+/** 저장된 데이터 요약 + JSON 백업/복원 + CSV 내보내기 + 빈 가계부·샘플 초기화 */
 export function DataSection({ onReset }: { onReset: () => void }) {
   const {
     data,
@@ -39,6 +40,22 @@ export function DataSection({ onReset }: { onReset: () => void }) {
     a.click();
     URL.revokeObjectURL(url);
     setStatus({ kind: "ok", text: "예산·고정 지출·목표까지 모두 백업 파일로 내려받았어요." });
+  }
+
+  function handleExportCsv() {
+    if (data.transactions.length === 0) {
+      setStatus({ kind: "error", text: "내보낼 소비 내역이 아직 없어요." });
+      return;
+    }
+    const csv = exportTransactionsToCsv(data.transactions, data.events);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `planny-expenses-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatus({ kind: "ok", text: `지출 ${data.transactions.length}건을 엑셀 호환 CSV로 내려받았어요.` });
   }
 
   async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
@@ -116,6 +133,11 @@ export function DataSection({ onReset }: { onReset: () => void }) {
           JSON 가져오기
         </Button>
       </div>
+
+      <Button variant="secondary" full className="mt-2" onClick={handleExportCsv}>
+        <IconTableExport size={16} aria-hidden />
+        지출 내역 CSV 내보내기 (엑셀용)
+      </Button>
 
       {status && (
         <p

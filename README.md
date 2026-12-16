@@ -41,14 +41,14 @@ Docker Desktop만 켜 두면 JDK와 DB는 알아서 준비돼요. http://localho
 
 | 경로 | 화면 | 컴포넌트 |
 | --- | --- | --- |
-| `/` | 홈: 첫 방문 온보딩, 이번 주 예상 지출과 주간/월 달력, 결제 문자 붙여넣기·지출 직접 기록, 예측 타일·카드, 다가오는 지출, 카테고리별 | `components/home/` |
-| `/insights` | 분석: 최근 30일·3개월·전월 비교, AI 맞춤 코칭, 카테고리별 지출, 요일별 패턴, 자주 가는 곳, 일정 종류별 평균, 예상 vs 실제 정확도 | `components/insights/` |
+| `/` | 홈: 첫 방문 온보딩, 스마트 알림 배너, 주간/월 달력, 결제 문자 붙여넣기·지출 직접 기록, 예측 타일·카드, 다가오는 지출, 카테고리별 | `components/home/` |
+| `/insights` | 분석: 최근 30일·3개월·전월 비교, 6개월 소비 추이 차트, AI 맞춤 코칭, 카테고리별·요일별·장소별·예측 정확도 | `components/insights/` |
 | `/chat` | AI 질문: 함께한 사람("민지 언제 만났지?"), 예산·지출 조회, 채팅 내 원클릭 일정 추가("토요일 모임 추가해 줘") | `components/chat/` |
 | `/events/new` | 일정 추가: 문장 입력 → 예상 지출(기간·인원·정확도 편차 보정)·반복 일정(매주/격주/매달) → 예산 영향 → 저장 | `components/events/` |
-| `/events/[id]` | 일정 상세: 일정·예상 항목 수정, 예측 근거·절약 팁, 예상 vs 실제 비교, 실제 지출 연결·추가 | `components/events/` |
+| `/events/[id]` | 일정 상세: 일정·예상 항목 수정, 예측 근거·절약 팁, 예상 vs 실제 비교, 실제 지출 연결·추가, 더치페이 정산 계산기 | `components/events/` |
 | `/simulate` | 조정: 카테고리·일정별 절약 시뮬레이션, 못 줄이는 카테고리 제외, 월별 절약 목표 저장 및 홈 반영 | `components/simulate/` |
 | `/search` | 검색: 일정(제목·장소·함께한 사람) 및 지출(사용처·카테고리) 통합 검색 | `components/search/` |
-| `/settings` | 설정: 계정·서버 동기화(보조 설정 포함), 기본·달별 맞춤 예산, 고정 지출, 카드 CSV, 외부 캘린더(.ics), 테마, AI 연결 상태, JSON 백업·복원, 빈 가계부 시작 | `components/settings/` |
+| `/settings` | 설정: 계정·서버 동기화(보조 설정 포함), 기본·달별 맞춤 예산, 고정 지출, 카드 CSV 가져오기·내보내기, 외부 캘린더(.ics), 테마, AI 상태, JSON 백업·복원, 빈 가계부 시작 | `components/settings/` |
 | `/login` | 인증: 회원가입·로그인, 기기 `localStorage` 데이터 서버 마이그레이션(로그인은 기본 꺼짐, 가입은 기본 켜짐) | `components/auth/` |
 
 ## 폴더 구조
@@ -59,7 +59,7 @@ src/
 │  ├─ manifest.ts             PWA 웹 앱 매니페스트 (홈 화면 설치 지원)
 │  ├─ page.tsx                홈
 │  ├─ events/new/page.tsx     일정 추가 (반복 일정 포함)
-│  ├─ events/[id]/page.tsx    일정 상세
+│  ├─ events/[id]/page.tsx    일정 상세 (더치페이 정산 포함)
 │  ├─ insights/page.tsx       소비 분석
 │  ├─ chat/page.tsx           AI 소비·일정 질문 및 원클릭 일정 등록
 │  ├─ simulate/page.tsx       조정 시뮬레이션
@@ -76,15 +76,18 @@ src/
    ├─ store.tsx               앱 데이터 상태 + localStorage 저장 + 온보딩 + BFF/보조 설정 자동 동기화
    ├─ server-bff.ts           서버 전용 httpOnly 쿠키 JWT 관리 및 자동 갱신
    ├─ forecast.ts             월말 예상 잔액·고정 지출·달별 예산 계산 (돈 계산은 전부 여기)
+   ├─ alerts.ts               예산 경고·임박 일정·고정 지출·미기록 일정 스마트 알림 계산
    ├─ suggestions.ts          예산 조정 제안 (제외 카테고리 반영)
-   ├─ insights.ts             소비 패턴 분석 (30일/3개월·전월 비교·예측 정확도)
+   ├─ insights.ts             소비 패턴 분석 (30일/3개월·전월 비교·6개월 추이·예측 정확도)
    ├─ insights-ai.ts          집계 지표 기반 AI 소비 코칭 (규칙 폴백)
    ├─ assistant/              AI 소비·일정 챗봇 (결정론적 계산 엔진 + 원클릭 일정 등록 + 선택적 LLM 다듬기)
    ├─ expense-paste.ts        한국 카드 승인 문자·영수증 붙여넣기 파서 (같은 날 일정 자동 연결)
    ├─ ics.ts                  구글·애플 캘린더 .ics 가져오기·내보내기
    ├─ recurrence.ts           반복 일정 전개 (매주·격주·매달)
+   ├─ split.ts                일정 더치페이(N빵) 정산 계산 및 공유 문구 생성
    ├─ home-summary.ts         홈 요약 (이번 주, 연속 기록, 다가오는 지출, 카테고리별 전망)
    ├─ csv-import.ts           한국어 카드/은행 내역 CSV 파서·자동 분류·중복 제외
+   ├─ csv-export.ts           엑셀 호환 UTF-8 BOM 지출 내역 CSV 내보내기
    ├─ backup-json.ts          Zod 검증 기반 JSON 백업/복원
    ├─ theme.ts                화면 테마(시스템, 다크, 라이트) 저장과 적용
    ├─ history.ts              AI에 넘길 과거 소비 요약 (일수·예측 편차 보정 포함)

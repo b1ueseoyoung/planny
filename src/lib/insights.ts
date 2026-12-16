@@ -1,8 +1,8 @@
-// 소비 패턴 분석: 최근 N일 동안 어디에, 언제, 얼마나 썼는지와 전월 비교·예측 정확도를 코드로 계산한다.
-import type { AppData, Category, EventType, ISODate, Transaction } from "./types";
+// 소비 패턴 분석: 최근 N일 동안 어디에, 언제, 얼마나 썼는지와 전월 비교·예측 정확도·월별 추이를 코드로 계산한다.
+import type { AppData, Category, EventType, ISODate, MonthKey, MonthlyBudgets, Transaction } from "./types";
 import { CATEGORY_LABEL } from "./categories";
 import { addDays, addMonths, dayOfWeek, daysInMonth, monthKey, parseISODate } from "./date";
-import { predictionTotal } from "./forecast";
+import { budgetForMonth, predictionTotal } from "./forecast";
 import { formatCompact } from "./format";
 import { josa } from "./korean";
 
@@ -307,4 +307,44 @@ export function buildNarrativeSummary(
     parts.push(`지금까지 끝난 일정 ${accuracy.count}건의 지출 예측 정확도는 평균 ${accuracy.averageAccuracy}%예요.`);
   }
   return parts.join(" ");
+}
+
+export interface MonthlyTrendPoint {
+  month: MonthKey;
+  /** "7월" */
+  label: string;
+  /** 해당 월 실제 지출 합계 (이번 달은 오늘까지) */
+  spent: number;
+  /** 해당 월 적용 예산 */
+  budget: number;
+  isCurrent: boolean;
+}
+
+/** 이번 달을 포함해 최근 N개월의 월별 실제 지출과 예산 추이를 계산한다 */
+export function buildMonthlyTrend(
+  data: AppData,
+  today: ISODate,
+  months = 6,
+  monthlyBudgets?: MonthlyBudgets,
+): MonthlyTrendPoint[] {
+  const current = monthKey(today);
+  const byMonth = new Map<MonthKey, number>();
+  for (const t of data.transactions) {
+    if (t.date > today) continue;
+    const m = monthKey(t.date);
+    byMonth.set(m, (byMonth.get(m) ?? 0) + t.amount);
+  }
+
+  const points: MonthlyTrendPoint[] = [];
+  for (let i = months - 1; i >= 0; i--) {
+    const m = addMonths(current, -i);
+    points.push({
+      month: m,
+      label: `${Number(m.slice(5))}월`,
+      spent: byMonth.get(m) ?? 0,
+      budget: budgetForMonth(data, m, monthlyBudgets),
+      isCurrent: m === current,
+    });
+  }
+  return points;
 }

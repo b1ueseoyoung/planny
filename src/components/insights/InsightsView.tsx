@@ -3,10 +3,17 @@
 import { useMemo, useState } from "react";
 import { useAppData } from "@/lib/store";
 import { CATEGORY_LABEL } from "@/lib/categories";
-import { buildInsights, buildMonthComparison, buildNarrativeSummary, buildPredictionAccuracy } from "@/lib/insights";
+import {
+  buildInsights,
+  buildMonthComparison,
+  buildMonthlyTrend,
+  buildNarrativeSummary,
+  buildPredictionAccuracy,
+} from "@/lib/insights";
 import type { InsightsAiResponse } from "@/lib/insights-ai";
 import { Card } from "@/components/ui/Card";
 import { SummaryCard } from "./SummaryCard";
+import { MonthlyTrendCard } from "./MonthlyTrendCard";
 import { CategoryBreakdown } from "./CategoryBreakdown";
 import { WeekdayPattern } from "./WeekdayPattern";
 import { TopPlaces } from "./TopPlaces";
@@ -23,7 +30,7 @@ const PERIOD_OPTIONS: { value: PeriodMode; label: string }[] = [
 ];
 
 export function InsightsView() {
-  const { data, today } = useAppData();
+  const { data, today, monthlyBudgets } = useAppData();
   const [mode, setMode] = useState<PeriodMode>(30);
   const [coachingByDays, setCoachingByDays] = useState<Record<number, { summary: string; source: "ai" | "rules" }>>({});
   const [aiNoticeByDays, setAiNoticeByDays] = useState<Record<number, string | null>>({});
@@ -32,6 +39,7 @@ export function InsightsView() {
   const days = mode === 90 ? 90 : 30;
   const report = useMemo(() => buildInsights(data, today, days), [data, today, days]);
   const comparison = useMemo(() => buildMonthComparison(data, today), [data, today]);
+  const trend = useMemo(() => buildMonthlyTrend(data, today, 6, monthlyBudgets), [data, today, monthlyBudgets]);
   const accuracy = useMemo(() => buildPredictionAccuracy(data, today), [data, today]);
   const narrative = useMemo(() => buildNarrativeSummary(report, comparison, accuracy), [report, comparison, accuracy]);
 
@@ -98,6 +106,7 @@ export function InsightsView() {
         ) : (
           <>
             <MonthCompareCard comparison={comparison} />
+            <MonthlyTrendCard points={trend} />
             <AccuracyCard report={accuracy} />
             <EventTypeAverages report={report} />
           </>
@@ -116,6 +125,7 @@ export function InsightsView() {
             aiNotice={aiNoticeByDays[days] ?? null}
             onRequestAiCoaching={requestAiCoaching}
           />
+          <MonthlyTrendCard points={trend} />
           <CategoryBreakdown report={report} />
           <WeekdayPattern report={report} />
           <TopPlaces report={report} />

@@ -32,6 +32,7 @@ import { Button, LinkButton } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { ExpenseForm } from "@/components/home/ExpenseForm";
+import { EventSplitCard } from "./EventSplitCard";
 
 const MAX_AMOUNT = 100_000_000;
 
@@ -539,6 +540,13 @@ function EventDetailEditor({ event }: { event: CalendarEvent }) {
             </div>
           )}
         </Card>
+
+        <EventSplitCard
+          title={title.trim() || event.title}
+          actualTotal={actualTotal}
+          predictedTotal={predictedSum}
+          people={event.people}
+        />
 
         <Button variant="secondary" full onClick={handleDelete} className="!text-critical">
           <IconTrash size={16} aria-hidden />
