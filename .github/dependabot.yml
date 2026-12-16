@@ -1,7 +1,21 @@
-# 서버 의존성, Docker 이미지, GitHub Actions 버전을 매주 확인하고 올리는 PR을 만든다.
-# 프론트(npm)는 아직 넣지 않았다.
+# 프론트(npm)와 서버 의존성, Docker 이미지, GitHub Actions 버전을 매주 확인하고 올리는 PR을 만든다.
 version: 2
 updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Seoul
+    labels: [chore]
+    commit-message:
+      prefix: chore
+    groups:
+      # 마이너, 패치 업데이트는 PR 하나로 묶는다. 메이저 업데이트는 따로 온다
+      web-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
   - package-ecosystem: gradle
     directory: /server
     schedule:
