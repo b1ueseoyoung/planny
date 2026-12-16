@@ -7,6 +7,7 @@ import { understandByRules } from "./rules";
 import { understandWithGemini } from "./gemini";
 import { understandWithClaude } from "./claude";
 import { estimateCosts } from "./estimate";
+import { logAiFailure } from "../api/log-ai-error";
 
 export interface PredictStatus {
   activeProvider: Understander;
@@ -55,7 +56,12 @@ function isBusy(error: unknown): boolean {
   return "status" in error && (error.status === 429 || error.status === 503);
 }
 
-export async function predictEvent(req: PredictRequest): Promise<PredictResponse> {
+export interface AiOptions {
+  /** 실제로 AI를 부르기 직전에 한 번 묻는다. false면 AI 없이 규칙 결과를 돌려준다(요청 제한용). */
+  allowAi?: () => boolean;
+}
+
+export async function predictEvent(req: PredictRequest, options: AiOptions = {}): Promise<PredictResponse> {
   const understander = pickUnderstander();
 
   if (understander === "rules") {
@@ -66,12 +72,20 @@ export async function predictEvent(req: PredictRequest): Promise<PredictResponse
     };
   }
 
+  if (options.allowAi && !options.allowAi()) {
+    return {
+      prediction: estimateCosts(understandByRules(req), req.history, "rules"),
+      source: "mock",
+      notice: "AI 사용 한도를 넘어 규칙 기반으로 예측했어요. 잠시 뒤 다시 해 보세요",
+    };
+  }
+
   try {
     const understood: UnderstoodEvent =
       understander === "gemini" ? await understandWithGemini(req) : await understandWithClaude(req);
     return { prediction: estimateCosts(understood, req.history, understander), source: "ai", notice: null };
   } catch (error) {
-    console.error(`[predict] ${understander} 실패, 규칙 기반으로 대신해요:`, error);
+    logAiFailure("predict", error);
     return {
       prediction: estimateCosts(understandByRules(req), req.history, "rules"),
       source: "mock",

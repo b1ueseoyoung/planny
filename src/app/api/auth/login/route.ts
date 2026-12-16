@@ -1,4 +1,8 @@
+import { readJsonBody } from "@/lib/api/read-json";
+import { limitLogin } from "@/lib/api/rate-limit";
 import { getServerBaseUrl, parseUpstreamError, setAuthCookies, type ServerUser, type TokenPair } from "@/lib/server-bff";
+
+const MAX_BODY_BYTES = 16 * 1024;
 
 export async function POST(request: Request) {
   const baseUrl = getServerBaseUrl();
@@ -9,12 +13,22 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
+  // 서버에는 모든 요청이 이 서버 주소로 보여서, 주소별 제한은 여기서 한다.
+  const limited = limitLogin(request);
+  if (limited) return limited;
+
+  const read = await readJsonBody(request, MAX_BODY_BYTES);
+  if (!read.ok) {
+    return read.status === 413
+      ? Response.json({ code: "PAYLOAD_TOO_LARGE", detail: "요청 본문이 너무 커요." }, { status: 413 })
+      : Response.json({ code: "MALFORMED_REQUEST", detail: "요청 형식이 올바르지 않아요." }, { status: 400 });
+  }
+  if (typeof read.data !== "object" || read.data === null || Array.isArray(read.data)) {
     return Response.json({ code: "MALFORMED_REQUEST", detail: "요청 형식이 올바르지 않아요." }, { status: 400 });
   }
+  // 필요한 필드만 넘긴다. 값의 타입 검사는 서버가 해서 서버의 검증 메시지가 그대로 나온다.
+  const input = read.data as Record<string, unknown>;
+  const body = { email: input.email, password: input.password };
 
   let upstream: Response;
   try {
@@ -30,7 +44,12 @@ export async function POST(request: Request) {
 
   if (!upstream.ok) {
     const err = await parseUpstreamError(upstream);
-    return Response.json(err, { status: err.status });
+    // parseUpstreamError는 Retry-After를 버리므로 여기서 그대로 전달한다.
+    const retryAfter = upstream.headers.get("retry-after");
+    return Response.json(err, {
+      status: err.status,
+      ...(retryAfter ? { headers: { "Retry-After": retryAfter } } : {}),
+    });
   }
 
   const tokens = (await upstream.json()) as TokenPair;

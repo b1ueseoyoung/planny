@@ -22,7 +22,9 @@ cp .env.example .env.local
 ```
 
 - **AI 예측·어시스턴트·코칭**: `.env.local`에 `GEMINI_API_KEY` 또는 `ANTHROPIC_API_KEY`를 넣으면 `/api/predict`가 AI로 문장을 이해하고, `/api/chat`(소비·일정 질문)과 `/api/insights/summary`(소비 분석 코칭)가 계산된 지표를 자연스럽게 설명해요. 키가 없어도 모든 기능이 규칙 기반으로 똑같이 정확하게 동작하며, 연결 상태는 `/settings`에서 확인할 수 있어요(`GET /api/status`).
+- **AI 호출 한도**: 로그인 없이도 쓸 수 있어서 AI를 실제로 부르는 요청만 주소별 분당 20회, 전체 하루 1000회로 제한해요. 넘으면 오류 대신 규칙 기반 결과를 주고, `AI_RATE_LIMIT_PER_MINUTE`와 `AI_DAILY_LIMIT`로 바꿀 수 있어요. 한도는 서버 프로세스 메모리에서 세기 때문에 서버를 여러 대로 늘리면 공용 저장소가 필요해요. 로그인은 주소별 15분 30회, 가입은 주소별 1시간 10회로 막아요.
 - **서버 연동**: `.env.local`에 `PLANNY_SERVER_URL=http://localhost:8080`을 넣고 아래 Spring Boot 서버를 켜면 `/login`과 `/settings`에서 가입·로그인·자동 동기화를 쓸 수 있어요.
+- **로그아웃**: 계정 데이터(거래, 일정, 고정 지출, 목표, 예산)를 이 기기에서 지우고 처음 안내가 다시 나와요. 서버에 저장되지 않은 변경이 있으면 지우기 전에 한 번 물어요. 계정 탈퇴는 기기 데이터를 그대로 남겨요.
 
 ## 서버
 
@@ -47,7 +49,7 @@ Docker Desktop만 켜 두면 JDK와 DB는 알아서 준비돼요. http://localho
 | `/simulate` | 조정: 카테고리·일정별 절약 시뮬레이션, 못 줄이는 카테고리 제외, 월별 절약 목표 저장 및 홈 반영 | `components/simulate/` |
 | `/search` | 검색: 일정(제목·장소·함께한 사람) 및 지출(사용처·카테고리) 통합 검색 | `components/search/` |
 | `/settings` | 설정: 계정·서버 동기화(보조 설정 포함), 기본·달별 맞춤 예산, 고정 지출, 카드 CSV, 외부 캘린더(.ics), 테마, AI 연결 상태, JSON 백업·복원, 빈 가계부 시작 | `components/settings/` |
-| `/login` | 인증: 회원가입·로그인, 기기 `localStorage` 데이터 서버 마이그레이션 | `components/auth/` |
+| `/login` | 인증: 회원가입·로그인, 기기 `localStorage` 데이터 서버 마이그레이션(로그인은 기본 꺼짐, 가입은 기본 켜짐) | `components/auth/` |
 
 ## 폴더 구조
 
