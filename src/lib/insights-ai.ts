@@ -4,6 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { GoogleGenAI } from "@google/genai";
 import * as z from "zod/v4";
 import { getPredictStatus } from "./predict";
+import { logAiFailure } from "./api/log-ai-error";
 
 export const MAX_INSIGHTS_BODY_BYTES = 16 * 1024;
 const TIMEOUT_MS = 12_000;
@@ -67,13 +68,24 @@ function buildInsightsPrompt(req: InsightsAiRequest): string {
   })}\n기본 요약: ${req.fallbackNarrative}`;
 }
 
-export async function generateAiInsightsSummary(req: InsightsAiRequest): Promise<InsightsAiResponse> {
+export async function generateAiInsightsSummary(
+  req: InsightsAiRequest,
+  options: { allowAi?: () => boolean } = {},
+): Promise<InsightsAiResponse> {
   const { activeProvider } = getPredictStatus();
   if (activeProvider === "rules") {
     return {
       summary: req.fallbackNarrative,
       source: "rules",
       notice: "AI 키가 없어 규칙 요약을 보여드려요. .env.local에 GEMINI_API_KEY를 넣으면 AI 코칭을 받을 수 있어요",
+    };
+  }
+
+  if (options.allowAi && !options.allowAi()) {
+    return {
+      summary: req.fallbackNarrative,
+      source: "rules",
+      notice: "AI 사용 한도를 넘어 규칙 요약을 보여드려요",
     };
   }
 
@@ -121,7 +133,7 @@ export async function generateAiInsightsSummary(req: InsightsAiRequest): Promise
     }
     throw new Error("Claude 코칭 응답이 비어 있어요");
   } catch (error) {
-    console.error(`[insights/summary] ${activeProvider} 실패, 기본 요약으로 대신해요:`, error);
+    logAiFailure("insights/summary", error);
     return {
       summary: req.fallbackNarrative,
       source: "rules",

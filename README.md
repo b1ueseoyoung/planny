@@ -22,6 +22,7 @@ cp .env.example .env.local
 ```
 
 - **AI 예측·어시스턴트·코칭**: `.env.local`에 `GEMINI_API_KEY` 또는 `ANTHROPIC_API_KEY`를 넣으면 `/api/predict`가 AI로 문장을 이해하고, `/api/chat`(소비·일정 질문)과 `/api/insights/summary`(소비 분석 코칭)가 계산된 지표를 자연스럽게 설명해요. 키가 없어도 모든 기능이 규칙 기반으로 똑같이 정확하게 동작하며, 연결 상태는 `/settings`에서 확인할 수 있어요(`GET /api/status`).
+- **AI 호출 한도**: 로그인 없이도 쓸 수 있어서 AI를 실제로 부르는 요청만 주소별 분당 20회, 전체 하루 1000회로 제한해요. 넘으면 오류 대신 규칙 기반 결과를 주고, `AI_RATE_LIMIT_PER_MINUTE`와 `AI_DAILY_LIMIT`로 바꿀 수 있어요. 한도는 서버 프로세스 메모리에서 세기 때문에 서버를 여러 대로 늘리면 공용 저장소가 필요해요. 로그인은 주소별 15분 30회, 가입은 주소별 1시간 10회로 막아요.
 - **서버 연동**: `.env.local`에 `PLANNY_SERVER_URL=http://localhost:8080`을 넣고 아래 Spring Boot 서버를 켜면 `/login`과 `/settings`에서 가입·로그인·자동 동기화를 쓸 수 있어요.
 
 ## 서버
