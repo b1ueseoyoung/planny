@@ -51,6 +51,8 @@ export function AccountSection({ onSync }: { onSync: () => void }) {
     setMessage(null);
     const res = await auth.logout();
     setBusy(false);
+    // 예산과 이름 입력칸에 앞 계정의 값이 남지 않게 폼을 새로 그린다
+    if (res.ok) onSync();
     setMessage(
       res.ok
         ? "로그아웃했어요. 계정 데이터를 이 기기에서 지웠고, 다시 로그인하면 서버에서 불러와요."
