@@ -133,11 +133,18 @@ export interface HistorySummary {
     id: string;
     title: string;
     startDate: ISODate;
+    /** 일정 일수 (하루 일정이면 1, 2박 3일이면 3). 생략 시 1일로 간주 */
+    days?: number;
     location: string | null;
     eventType: EventType;
     total: number;
     items: PredictedItem[];
   }[];
+  /** 과거 예측 대비 실제 지출 편차 보정치 (실제 총액 / 예상 총액, 표본 2건 이상일 때만 포함) */
+  calibration?: {
+    ratio: number;
+    sampleCount: number;
+  };
 }
 
 /** POST /api/predict 요청 본문 */

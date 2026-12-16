@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { useAppData } from "@/lib/store";
+import { CATEGORY_LABEL } from "@/lib/categories";
 import { buildInsights, buildMonthComparison, buildNarrativeSummary, buildPredictionAccuracy } from "@/lib/insights";
+import type { InsightsAiResponse } from "@/lib/insights-ai";
 import { Card } from "@/components/ui/Card";
 import { SummaryCard } from "./SummaryCard";
 import { CategoryBreakdown } from "./CategoryBreakdown";
@@ -23,12 +25,48 @@ const PERIOD_OPTIONS: { value: PeriodMode; label: string }[] = [
 export function InsightsView() {
   const { data, today } = useAppData();
   const [mode, setMode] = useState<PeriodMode>(30);
+  const [coachingByDays, setCoachingByDays] = useState<Record<number, { summary: string; source: "ai" | "rules" }>>({});
+  const [aiNoticeByDays, setAiNoticeByDays] = useState<Record<number, string | null>>({});
+  const [aiLoading, setAiLoading] = useState(false);
 
   const days = mode === 90 ? 90 : 30;
   const report = useMemo(() => buildInsights(data, today, days), [data, today, days]);
   const comparison = useMemo(() => buildMonthComparison(data, today), [data, today]);
   const accuracy = useMemo(() => buildPredictionAccuracy(data, today), [data, today]);
   const narrative = useMemo(() => buildNarrativeSummary(report, comparison, accuracy), [report, comparison, accuracy]);
+
+  async function requestAiCoaching() {
+    if (aiLoading || !narrative) return;
+    setAiLoading(true);
+    try {
+      const res = await fetch("/api/insights/summary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          days: report.days,
+          total: report.total,
+          previousTotal: report.previousTotal,
+          topCategories: report.byCategory.slice(0, 4).map((c) => ({
+            label: CATEGORY_LABEL[c.category],
+            amount: c.amount,
+            sharePercent: Math.round(c.share * 100),
+          })),
+          monthPaceDiff:
+            comparison.previousSameDayTotal > 0 ? comparison.currentTotal - comparison.previousSameDayTotal : null,
+          accuracyScore: accuracy.averageAccuracy,
+          fallbackNarrative: narrative,
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = (await res.json()) as InsightsAiResponse;
+      setCoachingByDays((prev) => ({ ...prev, [days]: { summary: json.summary, source: json.source } }));
+      setAiNoticeByDays((prev) => ({ ...prev, [days]: json.notice }));
+    } catch {
+      setAiNoticeByDays((prev) => ({ ...prev, [days]: "AI 서버에 닿지 않아 기본 규칙 요약을 보여드려요" }));
+    } finally {
+      setAiLoading(false);
+    }
+  }
 
   return (
     <div className="space-y-4 px-5">
@@ -70,7 +108,14 @@ export function InsightsView() {
         </Card>
       ) : (
         <>
-          <SummaryCard report={report} narrative={narrative} />
+          <SummaryCard
+            report={report}
+            narrative={narrative}
+            aiCoaching={coachingByDays[days] ?? null}
+            aiLoading={aiLoading}
+            aiNotice={aiNoticeByDays[days] ?? null}
+            onRequestAiCoaching={requestAiCoaching}
+          />
           <CategoryBreakdown report={report} />
           <WeekdayPattern report={report} />
           <TopPlaces report={report} />

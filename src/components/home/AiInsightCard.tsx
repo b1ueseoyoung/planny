@@ -1,4 +1,6 @@
+import Link from "next/link";
 import {
+  IconArrowRight,
   IconCloud,
   IconCloudRain,
   IconHaze,
@@ -73,6 +75,16 @@ export function AiInsightCard({
       ) : (
         <p className="mt-4 text-sm leading-6 text-ink-2">다가오는 큰 지출이 없어요. 지금처럼만 쓰면 돼요.</p>
       )}
+
+      <div className="mt-4 flex justify-end border-t border-line/60 pt-3">
+        <Link
+          href="/chat"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-ai transition hover:opacity-80"
+        >
+          AI에게 소비·일정 물어보기
+          <IconArrowRight size={14} aria-hidden />
+        </Link>
+      </div>
     </section>
   );
 }

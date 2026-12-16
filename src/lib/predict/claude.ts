@@ -1,6 +1,6 @@
 // 서버 전용: Claude로 일정 문장을 이해한다. (유료 API 키 필요)
 // API 키가 브라우저로 새지 않도록 이 파일은 predict/index.ts(→ api/predict/route.ts)에서만 import 하기.
-// TODO: 요청이 많아지면 프롬프트 캐싱으로 비용 줄이기
+// 고정 시스템 프롬프트(규칙 + 예시)는 ephemeral 프롬프트 캐싱을 적용해 반복 요청 비용을 줄인다.
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { PredictRequest } from "../types";
@@ -19,7 +19,7 @@ export async function understandWithClaude(req: PredictRequest): Promise<Underst
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     output_config: { effort: "low", format: betaZodOutputFormat(UnderstoodEventSchema) },
-    system: SYSTEM_PROMPT,
+    system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: buildUserMessage(req) }],
   });
 

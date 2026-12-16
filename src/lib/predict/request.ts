@@ -27,15 +27,22 @@ const PastEventSchema = z.object({
   id: shortText(100),
   title: shortText(100),
   startDate: isoDate,
+  days: z.number().int().min(1).max(60).optional(),
   location: shortText(100).nullable(),
   eventType: z.enum(EVENT_TYPES),
   total: amount,
   items: z.array(PredictedItemSchema).max(MAX_ITEMS),
 });
 
+const CalibrationSchema = z.object({
+  ratio: z.number().finite().min(0.5).max(2),
+  sampleCount: z.number().int().min(1).max(200),
+});
+
 const HistorySummarySchema = z.object({
   dailyAverageByCategory: z.partialRecord(z.enum(CATEGORIES), amount),
   pastEvents: z.array(PastEventSchema).max(MAX_PAST_EVENTS),
+  calibration: CalibrationSchema.optional(),
 });
 
 export const PredictRequestSchema = z.object({

@@ -21,7 +21,7 @@ http://localhost:3000 을 열면 돼요. 휴대폰 화면 기준(최대 폭 440p
 cp .env.example .env.local
 ```
 
-- **AI 예측**: `.env.local`에 `GEMINI_API_KEY` 또는 `ANTHROPIC_API_KEY`를 넣으면 `/api/predict`가 AI로 문장을 이해해요. 키가 없으면 규칙 기반 예측이 대신 돌아가요. 현재 연결 상태는 `/settings`에서 바로 확인할 수 있어요(`GET /api/status`).
+- **AI 예측·어시스턴트·코칭**: `.env.local`에 `GEMINI_API_KEY` 또는 `ANTHROPIC_API_KEY`를 넣으면 `/api/predict`가 AI로 문장을 이해하고, `/api/chat`(소비·일정 질문)과 `/api/insights/summary`(소비 분석 코칭)가 계산된 지표를 자연스럽게 설명해요. 키가 없어도 모든 기능이 규칙 기반으로 똑같이 정확하게 동작하며, 연결 상태는 `/settings`에서 확인할 수 있어요(`GET /api/status`).
 - **서버 연동**: `.env.local`에 `PLANNY_SERVER_URL=http://localhost:8080`을 넣고 아래 Spring Boot 서버를 켜면 `/login`과 `/settings`에서 가입·로그인·자동 동기화를 쓸 수 있어요.
 
 ## 서버
@@ -40,10 +40,12 @@ Docker Desktop만 켜 두면 JDK와 DB는 알아서 준비돼요. http://localho
 | 경로 | 화면 | 컴포넌트 |
 | --- | --- | --- |
 | `/` | 홈: 이번 주 예상 지출과 주간 날짜 줄(펼치면 점 히트맵 월 달력), 고른 날의 일정·지출 직접 기록, 예측 타일, 예측 카드, 다가오는 지출, 카테고리별 | `components/home/` |
-| `/insights` | 분석: 최근 30일·3개월·전월 비교, 카테고리별 지출, 요일별 패턴, 자주 가는 곳, 일정 종류별 평균, 예상 vs 실제 정확도 | `components/insights/` |
-| `/events/new` | 일정 추가: 문장 입력 → 예상 지출·금액/날짜 수정 → 예산 영향 → 저장 | `components/events/` |
+| `/insights` | 분석: 최근 30일·3개월·전월 비교, AI 맞춤 코칭, 카테고리별 지출, 요일별 패턴, 자주 가는 곳, 일정 종류별 평균, 예상 vs 실제 정확도 | `components/insights/` |
+| `/chat` | AI 질문: 함께한 사람("민지 언제 만났지?"), 이번 달·다음 달 예산, 카테고리·사용처 지출, 장소 평균, 절약 방법 질의응답 | `components/chat/` |
+| `/events/new` | 일정 추가: 문장 입력 → 예상 지출(기간·인원·정확도 편차 보정)·금액/날짜 수정 → 예산 영향 → 저장 | `components/events/` |
 | `/events/[id]` | 일정 상세: 일정·예상 항목 수정, 예측 근거·절약 팁, 예상 vs 실제 비교, 실제 지출 연결·추가 | `components/events/` |
 | `/simulate` | 조정: 카테고리·일정별 절약 시뮬레이션, 못 줄이는 카테고리 제외, 월별 절약 목표 저장 및 홈 반영 | `components/simulate/` |
+| `/search` | 검색: 일정(제목·장소·함께한 사람) 및 지출(사용처·카테고리) 통합 검색 | `components/search/` |
 | `/settings` | 설정: 계정·서버 동기화, 기본·달별 맞춤 예산, 고정 지출 관리, 카드 CSV 가져오기, 테마, AI 연결 상태, JSON 백업·복원 | `components/settings/` |
 | `/login` | 인증: 회원가입·로그인, 기기 `localStorage` 데이터 서버 마이그레이션 | `components/auth/` |
 
@@ -56,14 +58,16 @@ src/
 │  ├─ events/new/page.tsx     일정 추가
 │  ├─ events/[id]/page.tsx    일정 상세
 │  ├─ insights/page.tsx       소비 분석
+│  ├─ chat/page.tsx           AI 소비·일정 질문
 │  ├─ simulate/page.tsx       조정 시뮬레이션
+│  ├─ search/page.tsx         통합 검색
 │  ├─ settings/page.tsx       설정
 │  ├─ login/page.tsx          로그인·회원가입
-│  └─ api/                    예측(/predict), 상태(/status), BFF(/auth/*, /app-data, /me, /events/*, /transactions/*)
+│  └─ api/                    예측(/predict), 챗봇(/chat), 코칭(/insights/summary), 상태(/status), BFF(/auth/*, /app-data, /me, /events/*, /transactions/*)
 ├─ components/
 │  ├─ layout/                 앱 틀, 하단 탭, 테마 동기화
 │  ├─ ui/                     공용 UI (Card, Button, PageHeader, StatusBadge, CategoryIcon)
-│  └─ home/ events/ insights/ simulate/ settings/ auth/   화면별 컴포넌트
+│  └─ home/ events/ insights/ chat/ simulate/ search/ settings/ auth/   화면별 컴포넌트
 └─ lib/
    ├─ types.ts                ★ 공용 타입 (모듈 사이 약속, server/ DTO와 동기화)
    ├─ store.tsx               앱 데이터 상태 + localStorage 저장 + BFF 자동 동기화
@@ -71,26 +75,29 @@ src/
    ├─ forecast.ts             월말 예상 잔액·고정 지출·달별 예산 계산 (돈 계산은 전부 여기)
    ├─ suggestions.ts          예산 조정 제안 (제외 카테고리 반영)
    ├─ insights.ts             소비 패턴 분석 (30일/3개월·전월 비교·예측 정확도)
+   ├─ insights-ai.ts          집계 지표 기반 AI 소비 코칭 (규칙 폴백)
+   ├─ assistant/              AI 소비·일정 챗봇 (결정론적 계산 엔진 + 선택적 LLM 다듬기)
    ├─ home-summary.ts         홈 요약 (이번 주, 연속 기록, 다가오는 지출, 카테고리별 전망)
    ├─ csv-import.ts           한국어 카드/은행 내역 CSV 파서·자동 분류·중복 제외
    ├─ backup-json.ts          Zod 검증 기반 JSON 백업/복원
    ├─ theme.ts                화면 테마(시스템, 다크, 라이트) 저장과 적용
-   ├─ history.ts              AI에 넘길 과거 소비 요약
+   ├─ history.ts              AI에 넘길 과거 소비 요약 (일수·예측 편차 보정 포함)
    ├─ mock-data.ts            샘플 데이터 (오늘 기준으로 생성)
    ├─ api.ts                  브라우저 → /api/predict 호출
-   ├─ predict/                문장 이해(Gemini·Claude·규칙) + 내 기록 기반 금액 추정
+   ├─ predict/                문장 이해(Gemini·Claude 캐싱·규칙) + 기간/인원/편차 보정 금액 추정
    └─ categories.ts, date.ts, format.ts   이름표, 날짜, 금액 표시
 ```
 
 ## 데이터 흐름
 
 1. `/events/new`에서 일정을 문장으로 입력
-2. `lib/api.ts`가 과거 소비 요약(`history.ts`)과 함께 `POST /api/predict` 호출
-3. `predict/index.ts`가 Gemini·Claude 또는 규칙 기반으로 `EventPrediction`(항목별 예상 비용과 근거)을 만듦
+2. `lib/api.ts`가 과거 소비 요약(`history.ts`)과 함께 `POST /api/predict` 호출 (외부 AI에는 내부 ID·상세 제목을 뺀 최소 요약만 전송)
+3. `predict/index.ts`가 Gemini·Claude(프롬프트 캐싱) 또는 규칙 기반으로 문장을 이해하고, `estimate.ts`가 기간·인원 비례 조정과 예상 대비 실제 편차 보정을 적용해 `EventPrediction`을 만듦
 4. `forecast.ts`가 그 예측과 고정 지출·월별 예산·절약 목표를 반영해 월말 예상 잔액을 계산
-5. 저장하면 `store.tsx`가 `localStorage`에 기록하고, 로그인 상태면 BFF API를 통해 Spring Boot DB에도 동기화
+5. `/chat`과 `/insights`에서도 모든 금액·횟수·날짜는 코드(`assistant/engine.ts`, `insights.ts`)가 먼저 정확히 계산하고, AI 키가 있을 때만 계산된 요약 수치로 자연어 설명을 다듬음
+6. 저장하면 `store.tsx`가 `localStorage`에 기록하고, 로그인 상태면 BFF API를 통해 Spring Boot DB에도 동기화
 
-원칙: **AI는 "얼마쯤 들지" 추정만 하고, 잔액이나 초과 금액 같은 계산은 코드(`forecast.ts`, `suggestions.ts`)가 해요.** AI에게 계산을 맡기면 숫자가 틀릴 수 있어서예요.
+원칙: **AI는 "얼마쯤 들지" 추정과 자연어 설명만 하고, 잔액·초과 금액·지출 합계·평균 같은 계산은 코드(`forecast.ts`, `suggestions.ts`, `assistant/engine.ts`)가 해요.** AI에게 계산을 맡기면 숫자가 틀릴 수 있어서예요.
 
 ## 테스트 및 검증
 
