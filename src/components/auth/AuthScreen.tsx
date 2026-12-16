@@ -7,8 +7,7 @@ import { useAppData } from "@/lib/store";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
-
-type AuthMode = "login" | "signup";
+import { resolveUploadLocal, type AuthMode } from "@/lib/session-reset";
 
 export function AuthScreen() {
   const router = useRouter();
@@ -18,7 +17,9 @@ export function AuthScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [userName, setUserName] = useState(data.userName !== "나" ? data.userName : "");
-  const [uploadLocal, setUploadLocal] = useState(true);
+  // 사용자가 직접 바꾸기 전(null)에는 모드별 기본값을 따르고, 바꾼 뒤에는 탭을 옮겨도 그 값을 지킨다
+  const [uploadChoice, setUploadChoice] = useState<boolean | null>(null);
+  const uploadLocal = resolveUploadLocal(uploadChoice, mode);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,6 +27,16 @@ export function AuthScreen() {
     email.trim().includes("@") &&
     (mode === "login" ? password.length > 0 : password.length >= 8) &&
     !submitting;
+
+  const deviceCounts = `소비 ${data.transactions.length}건 · 일정 ${data.events.length}개`;
+  const uploadHint =
+    mode === "login"
+      ? uploadLocal
+        ? `켜면 서버에 있던 데이터가 모두 사라지고 이 기기의 ${deviceCounts}로 바뀌어요.`
+        : "끄면 이 기기의 데이터 대신 서버에 저장된 데이터를 불러와요."
+      : uploadLocal
+        ? `이 기기의 ${deviceCounts}를 새 계정에 저장해요.`
+        : "끄면 이 기기의 데이터 대신 서버 데이터(새 계정은 비어 있어요)를 불러와요.";
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -144,14 +155,12 @@ export function AuthScreen() {
               <input
                 type="checkbox"
                 checked={uploadLocal}
-                onChange={(e) => setUploadLocal(e.target.checked)}
+                onChange={(e) => setUploadChoice(e.target.checked)}
                 className="mt-0.5 size-4 accent-primary"
               />
               <span>
-                <b className="text-ink">이 기기의 데이터를 서버로 함께 올리기</b>
-                <span className="block text-muted">
-                  현재 소비 {data.transactions.length}건 · 일정 {data.events.length}개를 계정에 저장해요. (끄면 서버 데이터를 불러와요)
-                </span>
+                <b className="text-ink">이 기기의 데이터를 서버로 올리기</b>
+                <span className="block text-muted">{uploadHint}</span>
               </span>
             </label>
 

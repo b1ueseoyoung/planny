@@ -10,6 +10,8 @@ import { readJsonBody } from "@/lib/api/read-json";
 import { matchEventForExpense, parseExpenseText, type ParsedExpenseItem } from "@/lib/expense-paste";
 import { getPredictStatus } from "@/lib/predict";
 import { isISODate } from "@/lib/predict/schema";
+import { aiAllowanceFor } from "@/lib/api/rate-limit";
+import { logAiFailure } from "@/lib/api/log-ai-error";
 
 const MAX_BODY_BYTES = 32 * 1024;
 const TIMEOUT_MS = 12_000;
@@ -50,9 +52,15 @@ const PARSE_SYSTEM_PROMPT = `너는 한국 카드 승인 문자나 영수증 텍
 - 날짜가 없으면 메시지에 적힌 기본 날짜를 써.
 - 카테고리는 meal, cafe, delivery, grocery, transport, lodging, shopping, culture, gift, subscription, etc 중 하나로 골라.`;
 
-async function parseWithAi(text: string, defaultDate: string): Promise<z.infer<typeof AiExtractedSchema> | null> {
+async function parseWithAi(
+  text: string,
+  defaultDate: string,
+  allowAi: () => boolean,
+): Promise<z.infer<typeof AiExtractedSchema> | null> {
   const { activeProvider } = getPredictStatus();
   if (activeProvider === "rules") return null;
+  // 규칙 파서가 못 찾아서 실제로 AI를 부르기 직전에만 센다.
+  if (!allowAi()) return null;
 
   const prompt = `기본 날짜: ${defaultDate}\n텍스트:\n${text}`;
   try {
@@ -88,7 +96,7 @@ async function parseWithAi(text: string, defaultDate: string): Promise<z.infer<t
     });
     return response.parsed_output ?? null;
   } catch (error) {
-    console.error(`[parse-expense] ${activeProvider} 실패:`, error);
+    logAiFailure("parse-expense", error);
     return null;
   }
 }
@@ -112,7 +120,7 @@ export async function POST(request: Request) {
     });
   }
 
-  const aiResult = await parseWithAi(text, defaultDate);
+  const aiResult = await parseWithAi(text, defaultDate, aiAllowanceFor(request));
   if (aiResult && aiResult.items.length > 0) {
     const items: ParsedExpenseItem[] = aiResult.items
       .filter((item) => item.merchant.trim() && Number.isFinite(item.amount) && item.amount > 0)

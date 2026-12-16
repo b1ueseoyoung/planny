@@ -54,17 +54,29 @@ class AuthService {
 
     TokenResponse login(LoginRequest request) {
         String email = normalizeEmail(request.email());
-        loginAttempts.checkAllowed(email);
-        Optional<User> user = users.findByEmail(email);
-        String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
-        boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
-        if (user.isEmpty() || !passwordMatches) {
-            loginAttempts.recordFailure(email);
-            // 이메일이 없는지 비밀번호가 틀렸는지 구분해서 알려 주지 않는다
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "이메일이나 비밀번호가 맞지 않습니다.");
+        // 느린 해시 계산 전에 시도를 먼저 잡아야 동시에 온 요청이 한도를 넘어 비밀번호를 시험하지 못한다
+        loginAttempts.begin(email);
+        boolean settled = false;
+        try {
+            Optional<User> user = users.findByEmail(email);
+            String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
+            boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
+            if (user.isEmpty() || !passwordMatches) {
+                settled = true;
+                loginAttempts.recordFailure(email);
+                // 이메일이 없는지 비밀번호가 틀렸는지 구분해서 알려 주지 않는다
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "이메일이나 비밀번호가 맞지 않습니다.");
+            }
+            settled = true;
+            loginAttempts.recordSuccess(email);
+            return tokens.startSession(user.get().getId());
         }
-        loginAttempts.recordSuccess(email);
-        return tokens.startSession(user.get().getId());
+        finally {
+            if (!settled) {
+                // 서버 사정(503, DB 오류 등)으로 끝났으면 사용자가 잠기지 않게 시도를 돌려 준다
+                loginAttempts.release(email);
+            }
+        }
     }
 
     TokenResponse refresh(String refreshToken) {

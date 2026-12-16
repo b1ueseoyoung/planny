@@ -5,8 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.planny.server.TestAccounts;
 import com.planny.server.TestcontainersConfiguration;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -171,5 +177,52 @@ class AuthTests {
 
     private UUID userIdOf(String email) {
         return jdbc.sql("SELECT id FROM users WHERE email = ?").param(email.toLowerCase(Locale.ROOT)).query(UUID.class).single();
+    }
+
+    @Test
+    void fifthAttemptWithCorrectPasswordSucceedsAfterFourFailures() {
+        var user = TestAccounts.signUp(mvc);
+        String wrong = """
+                {"email": "%s", "password": "wrong password"}""".formatted(user.email());
+        for (int i = 0; i < 4; i++) {
+            assertThat(post("/api/v1/auth/login", wrong)).hasStatus(HttpStatus.UNAUTHORIZED);
+        }
+
+        assertThat(post("/api/v1/auth/login", """
+                {"email": "%s", "password": "%s"}""".formatted(user.email(), TestAccounts.PASSWORD))).hasStatusOk();
+    }
+
+    @Test
+    void concurrentWrongPasswordsCannotExceedLimit() throws Exception {
+        var user = TestAccounts.signUp(mvc);
+        String wrong = """
+                {"email": "%s", "password": "wrong password"}""".formatted(user.email());
+        int requests = 30;
+        var start = new CountDownLatch(1);
+        List<Future<Integer>> statuses = new ArrayList<>();
+        try (var executor = Executors.newFixedThreadPool(requests)) {
+            for (int i = 0; i < requests; i++) {
+                statuses.add(executor.submit(() -> {
+                    start.await();
+                    return post("/api/v1/auth/login", wrong).getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+        }
+
+        int unauthorized = 0;
+        int tooMany = 0;
+        for (Future<Integer> status : statuses) {
+            int value = status.get(30, TimeUnit.SECONDS);
+            if (value == 401) {
+                unauthorized++;
+            }
+            else if (value == 429) {
+                tooMany++;
+            }
+        }
+        // 비밀번호를 확인(401)하는 데까지 간 요청은 한도(5) 이하여야 한다
+        assertThat(unauthorized).isBetween(1, 5);
+        assertThat(unauthorized + tooMany).isEqualTo(requests);
     }
 }

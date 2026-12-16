@@ -1,9 +1,11 @@
 package com.planny.server.shared;
 
 import java.net.URI;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.hibernate.exception.ConstraintViolationException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,6 +74,11 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
     @Override
     protected @Nullable ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        // 본문을 읽는 도중 한도를 넘으면 Jackson이 IOException을 감싸서 올라온다. 형식 오류(400)가 아니라 413이다
+        PayloadTooLargeException tooLarge = RequestSizeLimitFilter.findTooLarge(ex);
+        if (tooLarge != null) {
+            return tooLarge(tooLarge, request);
+        }
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status,
                 "요청 본문을 읽을 수 없습니다. JSON 형식과 값을 확인해 주세요.");
         problem.setProperty("code", "MALFORMED_REQUEST");
@@ -81,6 +88,16 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
                     "형식이 맞지 않거나 허용되지 않는 값입니다")));
         }
         return handleExceptionInternal(ex, problem, headers, status, request);
+    }
+
+    @ExceptionHandler
+    @Nullable ResponseEntity<Object> handlePayloadTooLarge(PayloadTooLargeException ex, WebRequest request) {
+        return tooLarge(ex, request);
+    }
+
+    private @Nullable ResponseEntity<Object> tooLarge(PayloadTooLargeException ex, WebRequest request) {
+        ApiException problem = RequestSizeLimitFilter.payloadTooLarge(ex.limit());
+        return handleExceptionInternal(ex, problem.getBody(), new HttpHeaders(), HttpStatus.CONTENT_TOO_LARGE, request);
     }
 
     /** 토큰이 없거나(UNAUTHORIZED) 만료, 위조된 토큰(INVALID_TOKEN). 프론트는 INVALID_TOKEN이면 토큰을 새로 받는다. */
@@ -109,7 +126,9 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
      */
     @ExceptionHandler
     @Nullable ResponseEntity<Object> handleDataIntegrityViolation(DataIntegrityViolationException ex, WebRequest request) {
-        log.warn("DB 제약 위반: {} {}", request.getDescription(false), ex.getMostSpecificCause().getMessage());
+        // 예외 메시지에는 저장하려던 값(이메일, 거래 내용)이 들어갈 수 있어서 남기지 않는다. 제약 이름과 SQLState만 남긴다
+        log.warn("DB 제약 위반: {} constraint={} sqlState={}", request.getDescription(false),
+                constraintName(ex), sqlState(ex));
         HttpStatus status = HttpStatus.CONFLICT;
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status,
                 "다른 데이터와 맞지 않아 저장하지 못했습니다. 새로고침한 뒤 다시 시도해 주세요.");
@@ -143,6 +162,24 @@ class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
             }
         }
         return super.createResponseEntity(body, headers, statusCode, request);
+    }
+
+    private static String constraintName(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
+                return violation.getConstraintName();
+            }
+        }
+        return "unknown";
+    }
+
+    private static String sqlState(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && sql.getSQLState() != null) {
+                return sql.getSQLState();
+            }
+        }
+        return "unknown";
     }
 
     private static ProblemDetail validationProblem(List<FieldViolation> violations) {

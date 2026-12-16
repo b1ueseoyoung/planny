@@ -20,7 +20,7 @@ cd server
   2. 응답의 `accessToken`을 오른쪽 위 Authorize에 넣습니다.
   3. 나머지 API를 부릅니다.
 - 로컬에서는 JWT 서명 키를 임시로 만듭니다. 서버를 다시 켜면 그전 토큰은 무효가 되니 다시 로그인합니다.
-- DB에 직접 붙으려면 `docker compose port postgres 5432`로 포트를 확인합니다. 사용자, 비밀번호, DB 이름은 모두 `planny`입니다.
+- DB에 직접 붙으려면 `docker compose port postgres 5432`로 포트를 확인합니다. 사용자, 비밀번호, DB 이름은 모두 `planny`입니다. compose의 포트는 `127.0.0.1`에만 열려서 같은 네트워크의 다른 컴퓨터에서는 접속할 수 없습니다.
 
 ### 트레이스와 메트릭 보기 (선택)
 
@@ -67,6 +67,7 @@ PR에서는 GitHub Actions(서버 CI)가 같은 빌드를 돌립니다.
 
 - 날짜는 `YYYY-MM-DD` 문자열입니다. 카테고리와 일정 종류는 `types.ts`의 소문자 값(`meal`, `friends` 등)을 씁니다.
 - 다른 사람의 데이터는 있어도 404로 답해서 있는지조차 드러나지 않습니다.
+- JSON 본문은 256KB까지, `PUT /app-data`는 8MB까지 받습니다. 넘으면 인증보다 먼저 413으로 답합니다. 한도는 `planny.request.max-body-size`, `planny.request.app-data-max-body-size`로 바꿉니다.
 - OpenAPI 문서는 `/v3/api-docs`에 있고, CI도 `openapi.json`을 결과물로 올립니다. 프론트에서 TypeScript 타입을 만들 때 쓸 수 있습니다.
 
 ### 토큰
@@ -74,6 +75,8 @@ PR에서는 GitHub Actions(서버 CI)가 같은 빌드를 돌립니다.
 - 액세스 토큰: 15분짜리 JWT(ES256)입니다.
 - 리프레시 토큰: 30일짜리이고 한 번 쓰면 새 토큰으로 바뀝니다. 이미 쓴 토큰이 다시 오면 탈취로 보고 그 로그인에서 이어진 토큰을 모두 폐기합니다.
 - 같은 이메일로 로그인에 5번 연달아 실패하면 5분 동안 막고 429와 `Retry-After`로 답합니다.
+- 로그인 시도는 비밀번호를 확인하기 전에 먼저 세므로, 동시에 여러 요청을 보내도 5번을 넘겨 비밀번호를 시험할 수 없습니다. 같은 이메일로 확인 중인 시도가 있어 한도를 넘게 되면 그 요청도 429(`Retry-After: 1`)로 답합니다. 비밀번호가 틀린 게 아닌 이유(503, DB 오류 등)로 끝난 시도는 세지 않습니다.
+- 비밀번호 해시는 동시에 계산하는 수를 제한합니다. 차례를 5초(`planny.auth.hash-wait-timeout`) 넘게 기다리면 503과 `Retry-After`로 답합니다.
 
 ### 오류 응답
 
@@ -101,8 +104,10 @@ PR에서는 GitHub Actions(서버 CI)가 같은 빌드를 돌립니다.
 | `NOT_FOUND` | 404 | 없거나 다른 사람의 데이터 |
 | `EMAIL_TAKEN` | 409 | 이미 가입된 이메일 |
 | `CONFLICT` | 409 | 다른 데이터와 맞지 않아 저장하지 못함 |
+| `PAYLOAD_TOO_LARGE` | 413 | 요청 본문이 한도를 넘음. 기본 256KB, `PUT /app-data`만 8MB |
 | `TOO_MANY_LOGIN_ATTEMPTS` | 429 | 로그인 실패가 반복돼 잠시 막힘 |
 | `INTERNAL_ERROR` | 500 | 서버 오류 |
+| `SERVER_BUSY` | 503 | 요청이 몰려 비밀번호 확인 차례를 기다리다 포기함. `Retry-After` 뒤에 다시 시도합니다 |
 
 ## 구조
 
@@ -158,7 +163,7 @@ docker run -p 8080:8080 \
 - `src/lib/types.ts`가 바뀌면 서버의 요청, 응답 record도 함께 맞춥니다.
 - 새 패키지를 만들면 `package-info.java`에 `@NullMarked`를 붙입니다. null일 수 있는 값은 `@Nullable`로 표시합니다.
 - PostgreSQL 버전을 올릴 때는 `compose.yaml`과 테스트의 `TestcontainersConfiguration`을 같이 바꿉니다.
-- 비밀번호, 토큰, 키는 코드, 응답, 로그에 남기지 않습니다.
+- 비밀번호, 토큰, 키는 코드, 응답, 로그에 남기지 않습니다. 이메일이나 거래 내용 같은 값도 마찬가지라서, DB 제약 위반은 제약 이름과 SQLState만 남기고 pgjdbc의 `logServerErrorDetail`은 끈 채로 둡니다.
 
 ## 프론트와 연결할 때
 
