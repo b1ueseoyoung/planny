@@ -1,7 +1,8 @@
 // store.tsx가 무엇을 저장하고 어떤 요청을 보내는지 고정한다. 저장소나 통신 구현을 바꿔도 이 동작은 같아야 한다.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deferred, EVENT_ID, localData, mount, mountLoggedIn, NO_PREFS, prediction, serverData, TX_ID, USER } from "./harness";
+import type { AppPlatform, PlannyApi } from "@planny/core/platform";
+import { deferred, EVENT_ID, localData, mount, mountLoggedIn, mountPlatform, NO_PREFS, prediction, serverData, TX_ID, USER } from "./harness";
 
 const keys = (calls: { key: string }[]) => calls.map((c) => c.key);
 const newTx = { date: "2026-12-16", amount: 8_000, category: "meal" as const, merchant: "국밥집" };
@@ -417,5 +418,40 @@ test("탈퇴하면 로그인만 끝내고 기기 데이터는 남겨요", async 
   assert.deepEqual(keys(app.take()), ["DELETE /api/me"]);
   assert.equal(app.store.auth.authenticated, false);
   assert.deepEqual(app.store.data, serverData);
+  await app.unmount();
+});
+
+// ── 다른 실행 환경 ──
+
+test("브라우저 기능 없이 만든 구현을 끼워도 저장, 통신, 확인창이 그쪽으로 가요", async () => {
+  const saved = new Map<string, string>([["calendar-ai:data:v1", JSON.stringify(localData)]]);
+  const sent: unknown[] = [];
+  const asked: string[] = [];
+  const api = {
+    getSession: async () => ({ serverConfigured: true, confirmed: true, authenticated: true, user: USER }),
+    getAppData: async () => ({ ok: true, data: serverData }),
+    getPreferences: async () => ({ ok: true, data: NO_PREFS }),
+    createTransaction: async (tx: unknown) => {
+      sent.push(tx);
+      return { ok: false, reason: "network" };
+    },
+  } as unknown as PlannyApi;
+  const platform: AppPlatform = {
+    storage: { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => void saved.set(key, value) },
+    api,
+    confirm: async (message) => {
+      asked.push(message);
+      return false;
+    },
+    randomUUID: () => "abcdef12-0000-4000-8000-000000000000",
+  };
+  const app = await mountPlatform(platform);
+  const tx = await app.run((s) => s.addTransaction(newTx));
+  assert.equal(tx.id, "tx_abcdef12");
+  assert.deepEqual(sent, [newTx]);
+  assert.equal(JSON.parse(saved.get("calendar-ai:data:v1")!).transactions.at(-1).id, "tx_abcdef12");
+  assert.equal(app.store.auth.syncError, "지출을 서버에 저장하지 못했어요.");
+  assert.deepEqual(await app.run((s) => s.auth.logout()), { ok: false, error: "로그아웃을 취소했어요." });
+  assert.equal(asked.length, 1);
   await app.unmount();
 });
