@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -33,6 +34,18 @@ class MeController {
     @PatchMapping
     MeResponse update(@CurrentUser UUID userId, @Valid @RequestBody UpdateMeRequest request) {
         return meService.update(userId, request);
+    }
+
+    /** 고정 지출·달별 맞춤 예산·월별 절약 목표·제외 카테고리를 불러온다. */
+    @GetMapping("/preferences")
+    UserPreferences getPreferences(@CurrentUser UUID userId) {
+        return meService.getPreferences(userId);
+    }
+
+    /** 고정 지출·달별 맞춤 예산·월별 절약 목표·제외 카테고리를 통째로 저장한다. */
+    @PutMapping("/preferences")
+    UserPreferences updatePreferences(@CurrentUser UUID userId, @Valid @RequestBody UserPreferences request) {
+        return meService.updatePreferences(userId, request);
     }
 
     /** 탈퇴하고 내 데이터(토큰, 일정, 거래)를 모두 지운다. 되돌릴 수 없다. */

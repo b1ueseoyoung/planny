@@ -17,11 +17,24 @@ export const metadata: Metadata = {
   title: { default: "Planny", template: "%s | Planny" },
   applicationName: "Planny",
   description: "일정을 넣으면 AI가 예상 지출과 이번 달 예산에 미치는 영향을 알려주는 미래 소비 캘린더",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Planny",
+  },
+  icons: {
+    icon: "/icon.svg",
+    apple: "/icon.svg",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f7fb" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1115" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

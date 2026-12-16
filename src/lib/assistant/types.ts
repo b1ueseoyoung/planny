@@ -1,7 +1,18 @@
 // AI 소비·일정 어시스턴트(챗봇) 타입 정의
-import type { AppData, Category, FixedExpense, ISODate, MonthlyBudgets, MonthlyGoals } from "../types";
+import type {
+  AppData,
+  Category,
+  EventPrediction,
+  FixedExpense,
+  ISODate,
+  MonthKey,
+  MonthlyBudgets,
+  MonthlyGoals,
+  PredictionSource,
+} from "../types";
 
 export type AssistantIntent =
+  | "create_event"
   | "people"
   | "budget"
   | "spending"
@@ -28,6 +39,15 @@ export interface AssistantContext {
   monthlyBudgets?: MonthlyBudgets;
   savedGoals?: MonthlyGoals;
   excludedCategories?: Category[];
+}
+
+export interface SuggestedEventAction {
+  prediction: EventPrediction;
+  source: PredictionSource;
+  month: MonthKey;
+  estimatedTotal: number;
+  projectedBalanceBefore: number;
+  projectedBalanceAfter: number;
 }
 
 export interface ComputedAnswer {
@@ -60,4 +80,6 @@ export interface ChatResponse {
   notice: string | null;
   links: ChatLink[];
   followUps: string[];
+  /** 채팅에서 일정을 추가해 달라고 요청했을 때 바로 저장할 수 있는 예측 카드 */
+  suggestedEvent?: SuggestedEventAction;
 }

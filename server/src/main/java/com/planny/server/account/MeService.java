@@ -32,6 +32,18 @@ class MeService {
         return MeResponse.of(user);
     }
 
+    @Transactional(readOnly = true)
+    UserPreferences getPreferences(UUID userId) {
+        return find(userId).getPreferences();
+    }
+
+    @Transactional
+    UserPreferences updatePreferences(UUID userId, UserPreferences preferences) {
+        User user = find(userId);
+        user.changePreferences(preferences);
+        return user.getPreferences();
+    }
+
     /** 탈퇴. 토큰, 일정, 거래는 DB가 함께 지운다(ON DELETE CASCADE). */
     @Transactional
     void delete(UUID userId) {

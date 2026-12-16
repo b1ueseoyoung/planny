@@ -21,8 +21,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      pull-requests: read
-      issues: read
+      pull-requests: write
+      issues: write
       id-token: write
     steps:
       - uses: actions/checkout@v7
@@ -30,7 +30,8 @@ jobs:
           fetch-depth: 1
 
       # 초안(draft) PR, 닫힌 PR, 너무 작은 PR, 이미 Claude 리뷰가 달린 PR은 플러그인이 알아서 건너뛰어요
-      - uses: anthropics/claude-code-action@v1
+      - id: claude_review
+        uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: "https://github.com/anthropics/claude-plugins-official.git"
@@ -41,3 +42,19 @@ jobs:
           claude_args: >-
             --allowedTools
             "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*)"
+
+      # 실패 시 토큰·민감 정보를 마스킹한 짧은 오류 사유만 로그에 남겨 원인 파악을 돕는다 (이슈 #35)
+      - name: 실패 사유 요약 (민감 정보 제외)
+        if: failure()
+        run: |
+          OUT="${RUNNER_TEMP}/claude-execution-output.json"
+          if [ -f "$OUT" ]; then
+            jq -r '
+              (if type == "array" then . else [.] end)
+              | map(select(.type == "result" or .is_error == true))
+              | .[-1]
+              | "subtype=\(.subtype // "unknown") is_error=\(.is_error // false) result=\((.result // .error // "") | tostring | .[0:300])"
+            ' "$OUT" | sed -E 's/(sk-[A-Za-z0-9_-]+|gh[a-z]_[A-Za-z0-9_]+|Bearer [A-Za-z0-9._-]+)/[REDACTED]/g'
+          else
+            echo "claude-execution-output.json 파일이 생성되지 않았어요."
+          fi

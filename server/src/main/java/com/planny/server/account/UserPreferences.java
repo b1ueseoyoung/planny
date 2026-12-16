@@ -1,0 +1,42 @@
+package com.planny.server.account;
+
+import com.planny.server.shared.Category;
+import com.planny.server.shared.Won;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * 사용자의 보조 설정 (고정 지출·달별 맞춤 예산·월별 절약 목표·절약 제외 카테고리).
+ * DB users.preferences 컬럼에 jsonb로 저장한다.
+ */
+public record UserPreferences(
+        @NotNull @Size(max = 100) List<@NotNull @Valid FixedExpenseDto> fixedExpenses,
+        @NotNull @Size(max = 120) Map<@Pattern(regexp = "^\\d{4}-\\d{2}$") String, @NotNull @Min(0) @Max(Won.MAX) Long> monthlyBudgets,
+        @NotNull @Size(max = 120) Map<@Pattern(regexp = "^\\d{4}-\\d{2}$") String, @NotNull @Size(max = 20) Map<@NotNull String, @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double>> savedGoals,
+        @NotNull @Size(max = 20) List<@NotNull Category> excludedCategories) {
+
+    public static UserPreferences empty() {
+        return new UserPreferences(List.of(), Map.of(), Map.of(), List.of());
+    }
+
+    /** null 필드가 섞여 들어와도 안전하게 빈 컬렉션으로 정규화한다 */
+    public static UserPreferences normalize(@Nullable UserPreferences raw) {
+        if (raw == null) {
+            return empty();
+        }
+        return new UserPreferences(
+                raw.fixedExpenses() == null ? List.of() : List.copyOf(raw.fixedExpenses()),
+                raw.monthlyBudgets() == null ? Map.of() : Map.copyOf(raw.monthlyBudgets()),
+                raw.savedGoals() == null ? Map.of() : Map.copyOf(raw.savedGoals()),
+                raw.excludedCategories() == null ? List.of() : raw.excludedCategories().stream().distinct().toList());
+    }
+}

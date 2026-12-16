@@ -1,5 +1,5 @@
-// 처음 써볼 때 보여줄 샘플 데이터. 같은 today면 항상 같은 데이터가 나온다.
-// TODO: 카드사 내역 CSV 가져오기가 생기면 이 샘플 대신 실제 데이터로 시작하기
+// 처음 써볼 때 둘러보기용 샘플 데이터. 같은 today면 항상 같은 데이터가 나온다.
+// 실제 데이터로 바로 시작하려면 첫 온보딩 또는 설정 > 데이터에서 빈 가계부·카드 CSV로 시작할 수 있다.
 import type { AppData, CalendarEvent, Category, EventPrediction, EventType, ISODate, Transaction } from "./types";
 import { addDays, addMonths, dayOfWeek, monthKey, parseISODate } from "./date";
 
