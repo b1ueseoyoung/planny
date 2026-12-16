@@ -103,7 +103,7 @@ PR에서는 GitHub Actions(서버 CI)가 같은 빌드를 돌립니다.
 | `NOT_FOUND` | 404 | 없거나 다른 사람의 데이터 |
 | `EMAIL_TAKEN` | 409 | 이미 가입된 이메일 |
 | `CONFLICT` | 409 | 다른 데이터와 맞지 않아 저장하지 못함 |
-| `TOO_MANY_LOGIN_ATTEMPTS` | 429 | 로그인 실패가 반복돼 잠시 막힘, 또는 같은 이메일로 확인 중인 시도가 있음 |
+| `TOO_MANY_LOGIN_ATTEMPTS` | 429 | 로그인 실패가 반복돼 잠시 막힘 |
 | `INTERNAL_ERROR` | 500 | 서버 오류 |
 | `SERVER_BUSY` | 503 | 요청이 몰려 비밀번호 확인 차례를 기다리다 포기함. `Retry-After` 뒤에 다시 시도합니다 |
 
