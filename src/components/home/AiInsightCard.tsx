@@ -7,8 +7,8 @@ import {
   IconSun,
   type TablerIcon,
 } from "@tabler/icons-react";
-import type { AppData, CalendarEvent, ISODate, MonthForecast } from "@/lib/types";
-import { dDayLabel } from "@/lib/date";
+import type { AppData, CalendarEvent, Category, ISODate, MonthForecast } from "@/lib/types";
+import { dDayLabel, monthKey } from "@/lib/date";
 import { formatCompact } from "@/lib/format";
 import { predictionTotal } from "@/lib/forecast";
 import { buildSuggestions } from "@/lib/suggestions";
@@ -34,17 +34,20 @@ export function AiInsightCard({
   today,
   week,
   forecast,
+  excludedCategories = [],
 }: {
   data: AppData;
   today: ISODate;
   week: WeekSummary;
   forecast: MonthForecast;
+  excludedCategories?: readonly Category[];
 }) {
   const weather = spendWeather(week.total, week.usual);
   const WeatherIcon = WEATHER_ICON[weather];
   const event = biggestUpcomingEvent(data, today);
-  const suggestion = buildSuggestions(forecast)[0];
+  const suggestion = buildSuggestions(forecast, excludedCategories)[0];
   const chip = event ? (event.source === "ai" ? "AI 예측" : "목업 예측") : "예측 요약";
+  const monthLabel = forecast.month === monthKey(today) ? "이번 달" : `${Number(forecast.month.slice(5))}월`;
 
   return (
     <section aria-label="예측 요약" className="rounded-3xl bg-linear-to-br from-ai/25 via-surface to-surface p-5 ring-1 ring-ai/25">
@@ -64,8 +67,8 @@ export function AiInsightCard({
         <EventInsight event={event} today={today} />
       ) : suggestion ? (
         <p className="mt-4 text-sm leading-6 text-ink-2">
-          이번 달은 <b className="text-ink">{suggestion.label}</b>를 해 보세요. {formatCompact(suggestion.amount)}원,{" "}
-          <b className="text-flame">{tangibleLabel(suggestion.amount)}</b> 값을 아낄 수 있어요.
+          {monthLabel}은 <b className="text-ink">{suggestion.label}</b>를 해 보세요. {formatCompact(suggestion.amount)}원,{" "}
+          <b className="text-flame-text">{tangibleLabel(suggestion.amount)}</b> 값을 아낄 수 있어요.
         </p>
       ) : (
         <p className="mt-4 text-sm leading-6 text-ink-2">다가오는 큰 지출이 없어요. 지금처럼만 쓰면 돼요.</p>
@@ -96,7 +99,7 @@ function EventInsight({ event, today }: { event: CalendarEvent; today: ISODate }
           <p className="text-xs text-muted">아끼는 방법</p>
           <p className="mt-1 text-sm font-semibold">{tip.label}</p>
           <p className="mt-0.5 text-sm text-ink-2">
-            -{formatCompact(tip.amount)}원, <b className="text-flame">{tangibleLabel(tip.amount)}</b> 값
+            -{formatCompact(tip.amount)}원, <b className="text-flame-text">{tangibleLabel(tip.amount)}</b> 값
           </p>
         </div>
       )}

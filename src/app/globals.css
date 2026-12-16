@@ -14,12 +14,16 @@
   --muted: #8b8a85; /* 흐린 글자 */
   --line: rgba(255, 255, 255, 0.08);
   --primary: #3d8bf0; /* 강조 · 차트 1번 (쓴 돈) */
+  --primary-fill: #2a6fd6; /* 흰 글자(--on-primary)를 올리는 강조 배경 (WCAG AA 4.8:1) */
+  --on-primary: #ffffff; /* primary-fill 위 글자 */
   --primary-soft: #1d3a5f;
   --series-2: #ff7a45; /* 차트 2번 (예정된 일정) */
   --series-3: #2bc48a; /* 차트 3번 (남은 생활비) */
   --ai: #a48bff; /* AI가 만든 내용 표시 */
-  --flame: #ff9a3d; /* 연속 기록 */
+  --flame: #ff9a3d; /* 연속 기록 카드 배경 */
+  --flame-text: #ff9a3d; /* 절약 문구 강조 글자 */
   --on-accent: #1a1410; /* 밝은 색 카드(flame) 위 글자 */
+  --shadow: rgba(0, 0, 0, 0.4); /* 떠 있는 버튼·툴팁 그림자 */
   --good: #2fbf4a; /* 상태: 여유 */
   --warning: #fab219; /* 상태: 빠듯 */
   --critical: #ef5350; /* 상태: 초과 */
@@ -32,18 +36,22 @@
   --surface-2: #efeee9;
   --ink: #0b0b0b;
   --ink-2: #52514e;
-  --muted: #898781;
+  --muted: #6e6c67;
   --line: rgba(11, 11, 11, 0.1);
-  --primary: #2a78d6;
+  --primary: #2463c2;
+  --primary-fill: #2463c2;
+  --on-primary: #ffffff;
   --primary-soft: #cde2fb;
-  --series-2: #eb6834;
-  --series-3: #1baf7a;
-  --ai: #6f52ed;
+  --series-2: #d95724;
+  --series-3: #149164;
+  --ai: #5b3fd6;
   --flame: #f07a1d;
+  --flame-text: #b84e00;
   --on-accent: #1a1410;
-  --good: #0ca30c;
-  --warning: #fab219;
-  --critical: #d03b3b;
+  --shadow: rgba(11, 11, 11, 0.18);
+  --good: #0a8a0a;
+  --warning: #c98600;
+  --critical: #c62828;
 }
 
 @theme inline {
@@ -55,12 +63,16 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-primary: var(--primary);
+  --color-primary-fill: var(--primary-fill);
+  --color-on-primary: var(--on-primary);
   --color-primary-soft: var(--primary-soft);
   --color-series-2: var(--series-2);
   --color-series-3: var(--series-3);
   --color-ai: var(--ai);
   --color-flame: var(--flame);
+  --color-flame-text: var(--flame-text);
   --color-on-accent: var(--on-accent);
+  --color-shadow: var(--shadow);
   --color-good: var(--good);
   --color-warning: var(--warning);
   --color-critical: var(--critical);

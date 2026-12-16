@@ -40,10 +40,10 @@ export function SuggestionChips({
                 aria-pressed={active}
                 onClick={() => onPick(s)}
                 className={`rounded-full px-3.5 py-2 text-sm font-medium ring-1 transition ${
-                  active ? "bg-primary text-white ring-primary" : "bg-surface-2 text-ink ring-line hover:brightness-95"
+                  active ? "bg-primary-fill text-on-primary ring-primary-fill" : "bg-surface-2 text-ink ring-line hover:brightness-95"
                 }`}
               >
-                {s.label} <span className={active ? "text-white/80" : "text-ink-2"}>−{formatCompact(s.amount)}원</span>
+                {s.label} <span className={active ? "text-on-primary" : "text-ink-2"}>−{formatCompact(s.amount)}원</span>
               </button>
             </li>
           );

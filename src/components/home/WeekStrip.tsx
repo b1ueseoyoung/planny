@@ -32,7 +32,7 @@ export function WeekStrip({
             aria-pressed={isSelected}
             className={`flex flex-col items-center gap-1.5 rounded-2xl py-2.5 ${
               isToday
-                ? "bg-primary text-white"
+                ? "bg-primary-fill text-on-primary"
                 : isSelected
                   ? "bg-surface-2 ring-1 ring-line"
                   : "hover:bg-surface-2/60"
@@ -40,7 +40,7 @@ export function WeekStrip({
           >
             <span
               className={`text-[11px] ${
-                isToday ? "text-white/80" : i === 0 ? "text-critical" : i === 6 ? "text-primary" : "text-muted"
+                isToday ? "text-on-primary" : i === 0 ? "text-critical" : i === 6 ? "text-primary" : "text-muted"
               }`}
             >
               {WEEKDAYS_KO[i]}

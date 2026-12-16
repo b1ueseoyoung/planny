@@ -8,12 +8,44 @@ import { understandWithGemini } from "./gemini";
 import { understandWithClaude } from "./claude";
 import { estimateCosts } from "./estimate";
 
-function pickUnderstander(): Understander {
+export interface PredictStatus {
+  activeProvider: Understander;
+  configured: {
+    gemini: boolean;
+    claude: boolean;
+  };
+  forcedProvider: Understander | null;
+}
+
+export function getPredictStatus(): PredictStatus {
   const chosen = process.env.AI_PROVIDER?.trim().toLowerCase();
-  if (chosen === "gemini" || chosen === "claude" || chosen === "rules") return chosen;
-  if (process.env.GEMINI_API_KEY) return "gemini";
-  if (process.env.ANTHROPIC_API_KEY) return "claude";
-  return "rules";
+  const forcedProvider: Understander | null =
+    chosen === "gemini" || chosen === "claude" || chosen === "rules" ? chosen : null;
+  const configured = {
+    gemini: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    claude: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
+  };
+  const activeProvider: Understander =
+    forcedProvider === "rules"
+      ? "rules"
+      : forcedProvider === "gemini"
+        ? configured.gemini
+          ? "gemini"
+          : "rules"
+        : forcedProvider === "claude"
+          ? configured.claude
+            ? "claude"
+            : "rules"
+          : configured.gemini
+            ? "gemini"
+            : configured.claude
+              ? "claude"
+              : "rules";
+  return { activeProvider, configured, forcedProvider };
+}
+
+function pickUnderstander(): Understander {
+  return getPredictStatus().activeProvider;
 }
 
 /** 무료 AI가 붐비거나(503) 한도를 넘었거나(429) 시간이 초과된 경우 */
