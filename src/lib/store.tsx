@@ -474,14 +474,18 @@ function ClientAppDataProvider({ children }: { children: ReactNode }) {
     let active = true;
     const epoch = epochRef.current;
     fetch("/api/auth/session", { cache: "no-store" })
-      .then((res) =>
-        res.ok
-          ? (res.json() as Promise<{ serverConfigured: boolean; authenticated: boolean; user: AuthUser | null }>)
-          : null,
-      )
-      .then(async (session) => {
-        if (!active || !session || epoch !== epochRef.current) return;
-        setServerConfigured(session.serverConfigured);
+      .then(async (res) => ({
+        ok: res.ok,
+        session: (await res.json()) as { serverConfigured: boolean; authenticated: boolean; user: AuthUser | null },
+      }))
+      .then(async ({ ok, session }) => {
+        if (!active || epoch !== epochRef.current) return;
+        setServerConfigured(Boolean(session.serverConfigured));
+        if (!ok) {
+          // 서버가 잠깐 응답하지 않은 것이지 로그아웃된 게 아니다. 자동으로 다시 불러오면 그사이 기기에서 바꾼 내용을 덮어써서 안내만 한다
+          setSyncError("서버가 응답하지 않아 로그인 상태를 확인하지 못했어요. 잠시 뒤 새로고침해 주세요.");
+          return;
+        }
         setAuthenticated(session.authenticated);
         setUser(session.user);
         if (session.authenticated) {

@@ -5,7 +5,12 @@ export type ReadJsonResult =
   | { ok: true; data: unknown }
   | { ok: false; status: 400 | 413; error: string };
 
-export async function readJsonBody(request: Request, maxBytes: number): Promise<ReadJsonResult> {
+export type ReadBytesResult =
+  | { ok: true; bytes: Uint8Array }
+  | { ok: false; status: 400 | 413; error: string };
+
+/** 크기 한도를 지키며 요청 본문을 바이트로 읽는다. 본문이 없으면 빈 배열이다. */
+export async function readBodyBytes(request: Request, maxBytes: number): Promise<ReadBytesResult> {
   const declared = Number(request.headers.get("content-length"));
   if (declared > maxBytes) {
     return { ok: false, status: 413, error: "요청 본문이 너무 커요" };
@@ -39,9 +44,15 @@ export async function readJsonBody(request: Request, maxBytes: number): Promise<
     buffer.set(chunk, offset);
     offset += chunk.byteLength;
   }
+  return { ok: true, bytes: buffer };
+}
+
+export async function readJsonBody(request: Request, maxBytes: number): Promise<ReadJsonResult> {
+  const read = await readBodyBytes(request, maxBytes);
+  if (!read.ok) return read;
 
   try {
-    return { ok: true, data: JSON.parse(new TextDecoder().decode(buffer)) };
+    return { ok: true, data: JSON.parse(new TextDecoder().decode(read.bytes)) };
   } catch {
     return { ok: false, status: 400, error: "JSON 본문이 필요해요" };
   }
