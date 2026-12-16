@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useIsClient } from "@/lib/store";
+import { useIsClient } from "@/lib/web/AppDataProvider";
 
 /**
  * 앱 데이터(localStorage)나 오늘 날짜를 쓰는 화면을 감싼다.

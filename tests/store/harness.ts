@@ -1,7 +1,9 @@
 // store.tsx의 Provider를 실제로 띄워서, 어떤 요청이 나가고 무엇이 저장되는지 기록하는 도구.
 // 브라우저 대신 happy-dom을, 서버 대신 가짜 fetch를 쓴다.
 
+import { act, createElement, type ReactNode } from "react";
 import { Window } from "happy-dom";
+import type { AppPlatform } from "@planny/core/platform";
 import type { AppData, CalendarEvent, EventPrediction, Transaction } from "@planny/core/types";
 
 // react-dom은 불러올 때 window가 있는지 보기 때문에 가장 먼저 넣는다
@@ -130,9 +132,38 @@ export async function mount(options: {
     return confirmAnswer.value;
   };
 
-  const { act, createElement } = await import("react");
+  const { AppDataProvider } = await import("@/lib/web/AppDataProvider");
+  const app = await render((children) => createElement(AppDataProvider, null, children));
+  return {
+    get store() {
+      return app.store;
+    },
+    run: app.run,
+    unmount: app.unmount,
+    calls,
+    routes,
+    confirms,
+    confirmAnswer,
+    /** 지금까지의 요청을 꺼내고 비운다 */
+    take(): Call[] {
+      return calls.splice(0);
+    },
+    read(name: keyof typeof KEYS): unknown {
+      const raw = win.localStorage.getItem(KEYS[name]);
+      return raw === null ? null : JSON.parse(raw);
+    },
+  };
+}
+
+/** 웹이 아닌 구현을 끼워서 띄운다 */
+export async function mountPlatform(platform: AppPlatform) {
+  const { AppDataStoreProvider } = await import("@/lib/store");
+  return render((children) => createElement(AppDataStoreProvider, { platform }, children));
+}
+
+async function render(wrap: (children: ReactNode) => ReactNode) {
   const { createRoot } = await import("react-dom/client");
-  const { AppDataProvider, useAppData } = await import("@/lib/store");
+  const { useAppData } = await import("@/lib/store");
   type Store = ReturnType<typeof useAppData>;
   const latest: { store: Store | null } = { store: null };
   function Probe() {
@@ -143,19 +174,14 @@ export async function mount(options: {
   const container = win.document.createElement("div") as unknown as Element;
   const root = createRoot(container);
   await act(async () => {
-    root.render(createElement(AppDataProvider, null, createElement(Probe)));
+    root.render(wrap(createElement(Probe)));
     await sleep(5);
   });
-
   return {
     get store(): Store {
       if (!latest.store) throw new Error("아직 그려지지 않았어요");
       return latest.store;
     },
-    calls,
-    routes,
-    confirms,
-    confirmAnswer,
     /** 동작을 실행하고 응답과 다시 그리기가 끝날 때까지 기다린다 */
     async run<T>(action: (store: Store) => T | Promise<T>, waitMs = 5): Promise<T> {
       let result!: T;
@@ -164,14 +190,6 @@ export async function mount(options: {
         await sleep(waitMs);
       });
       return result;
-    },
-    /** 지금까지의 요청을 꺼내고 비운다 */
-    take(): Call[] {
-      return calls.splice(0);
-    },
-    read(name: keyof typeof KEYS): unknown {
-      const raw = win.localStorage.getItem(KEYS[name]);
-      return raw === null ? null : JSON.parse(raw);
     },
     async unmount() {
       await act(async () => root.unmount());

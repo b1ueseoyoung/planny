@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, type ReactNode } from "react";
-import { AppDataProvider } from "@/lib/store";
+import { AppDataProvider } from "@/lib/web/AppDataProvider";
 import { BottomNav } from "./BottomNav";
 import { ThemeSync } from "./ThemeSync";
 

@@ -72,7 +72,8 @@ src/
 │  ├─ ui/                     공용 UI (Card, Button, PageHeader, StatusBadge, CategoryIcon)
 │  └─ home/ events/ insights/ chat/ simulate/ search/ settings/ auth/   화면별 컴포넌트
 └─ lib/                       웹에서만 쓰는 코드 (브라우저 저장소, 쿠키, AI 키)
-   ├─ store.tsx               앱 데이터 상태 + localStorage 저장 + 온보딩 + BFF/보조 설정 자동 동기화
+   ├─ store.tsx               앱 데이터 상태 + 기기 저장 + 온보딩 + 서버 동기화 (저장과 통신 방법은 platform으로 받음)
+   ├─ web/                    platform의 웹 구현 (localStorage, /api/* 호출, 확인창)
    ├─ server-bff.ts           서버 전용 httpOnly 쿠키 JWT 관리 및 자동 갱신
    ├─ insights-ai.ts          집계 지표 기반 AI 소비 코칭 (규칙 폴백)
    ├─ theme.ts                화면 테마(시스템, 다크, 라이트) 저장과 적용
@@ -83,6 +84,8 @@ src/
 
 packages/core/src/            웹과 모바일 앱이 같이 쓰는 순수 로직. `@planny/core/…`로 불러온다
 ├─ types.ts                ★ 공용 타입 (모듈 사이 약속, server/ DTO와 동기화)
+├─ platform.ts             앱 데이터 스토어가 웹·앱에 맡기는 일의 약속 (저장소, 서버 통신, 확인창)
+├─ server-payload.ts       일정·거래를 서버 요청 본문으로 바꾸기
 ├─ forecast.ts             월말 예상 잔액·고정 지출·달별 예산 계산 (돈 계산은 전부 여기)
 ├─ alerts.ts               예산 경고·임박 일정·고정 지출·미기록 일정 스마트 알림 계산
 ├─ suggestions.ts          예산 조정 제안 (제외 카테고리 반영)
