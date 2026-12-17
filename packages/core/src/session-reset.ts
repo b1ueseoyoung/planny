@@ -40,9 +40,11 @@ export interface SaveState {
   flushFailed: boolean;
   /** 아직 끝나지 않은 저장 요청 수 */
   inFlight: number;
+  /** 아직 서버에 보내지 못해 대기열에 남은 변경 수 */
+  pendingCount?: number;
 }
 
 /** 서버에 저장되지 않은 변경이 있을 수 있는지. 있으면 지우기 전에 사용자에게 묻는다 */
-export function hasUnsavedChanges({ syncError, flushFailed, inFlight }: SaveState): boolean {
-  return syncError !== null || flushFailed || inFlight > 0;
+export function hasUnsavedChanges({ syncError, flushFailed, inFlight, pendingCount = 0 }: SaveState): boolean {
+  return syncError !== null || flushFailed || inFlight > 0 || pendingCount > 0;
 }
