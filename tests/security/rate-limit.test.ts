@@ -4,6 +4,7 @@ import {
   UNKNOWN_ADDRESS,
   createAiGate,
   createRateLimiter,
+  forwardedClientIpHeaders,
   getClientAddress,
   readLimitEnv,
 } from "../../src/lib/api/rate-limit";
@@ -264,5 +265,37 @@ test("로그인이 주소별 한도를 넘으면 429와 Retry-After를 줘요", 
   } finally {
     globalThis.fetch = realFetch;
     restore();
+  }
+});
+
+test("Next BFF는 실제 클라이언트 주소를 Spring 전달 헤더로 만들고, 비밀키가 있을 때만 BFF 인증 헤더를 붙여요", () => {
+  const restoreUnset = withEnv({
+    PLANNY_AUTH_RATE_LIMIT_BFF_SECRET: undefined,
+    PLANNY_AUTH_BFF_SECRET: undefined,
+  });
+  try {
+    assert.deepEqual(forwardedClientIpHeaders(req("1.1.1.1, 203.0.113.42")), {
+      "X-Forwarded-For": "203.0.113.42",
+    });
+    assert.deepEqual(forwardedClientIpHeaders(req("2001:db8:1:2:aaaa::1")), {
+      "X-Forwarded-For": "2001:db8:1:2::",
+    });
+    assert.deepEqual(forwardedClientIpHeaders(req()), {});
+  } finally {
+    restoreUnset();
+  }
+
+  const restoreSecret = withEnv({
+    PLANNY_AUTH_RATE_LIMIT_BFF_SECRET: "shared-secret",
+    PLANNY_AUTH_BFF_SECRET: undefined,
+  });
+  try {
+    assert.deepEqual(forwardedClientIpHeaders(req("203.0.113.42")), {
+      "X-Forwarded-For": "203.0.113.42",
+      "X-Planny-Bff-Secret": "shared-secret",
+      "X-Planny-Client-Ip": "203.0.113.42",
+    });
+  } finally {
+    restoreSecret();
   }
 });

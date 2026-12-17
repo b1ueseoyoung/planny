@@ -6,6 +6,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Optional;
@@ -17,7 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 리프레시 토큰은 한 번 쓰면 새 토큰으로 바뀐다(rotation).
- * 이미 쓴 토큰이 다시 오면 누군가 토큰을 훔쳐 쓴 것으로 보고, 같은 로그인에서 이어진 토큰을 모두 폐기한다.
+ *
+ * <p>모바일 통신이 응답 도중 끊겨 클라이언트가 새 토큰을 못 받았을 때를 대비해,
+ * 처음 바꾼 뒤 짧은 유예 시간({@link AuthProperties#refreshRetryGrace}, 기본 30초) 안에 같은 토큰이 다시 오고
+ * 직전 후속 토큰이 아직 한 번도 쓰이지 않았으면 직전 후속 토큰을 폐기하고 새 토큰을 다시 발급한다.
+ * 유예 시간이 지났거나 후속 토큰이 이미 쓰였거나, 대체돼 폐기된 후속 토큰이 다시 오면
+ * 탈취로 보고 같은 로그인(family)의 토큰을 모두 폐기한다.
  */
 @Service
 class RefreshTokenService {
@@ -43,7 +49,7 @@ class RefreshTokenService {
     IssuedRefreshToken startFamily(UUID userId) {
         Instant now = clock.instant();
         tokens.deleteExpired(userId, now);
-        return issue(userId, UuidV7.generate(), now);
+        return issue(userId, UuidV7.generate(), now).toIssued();
     }
 
     /** 쓸 수 있는 토큰이면 새 토큰으로 바꾸고, 아니면 비어 있다. */
@@ -55,7 +61,20 @@ class RefreshTokenService {
         }
         RefreshToken token = found.get();
         Instant now = clock.instant();
-        if (token.isUsed() && !token.isRevoked()) {
+        if (token.isRevoked()) {
+            // 유예 재시도로 대체돼 폐기된 후속 토큰이 뒤늦게 오면 두 주체가 세션을 나눠 가진 상태이므로 계열 전체를 폐기한다.
+            // 로그아웃 등으로 이미 전체가 폐기된 경우라면 0행이 갱신되어 그대로 끝난다.
+            if (tokens.revokeFamily(token.getFamilyId(), now) > 0) {
+                log.warn("이미 폐기된 리프레시 토큰이 다시 들어와서 같은 로그인의 토큰을 모두 폐기했습니다. userId={}",
+                        token.getUserId());
+            }
+            return Optional.empty();
+        }
+        if (token.isUsed()) {
+            Optional<IssuedRefreshToken> retried = retryWithinGrace(token, now);
+            if (retried.isPresent()) {
+                return retried;
+            }
             // 폐기 내용이 커밋되도록 예외를 던지지 않고 빈 값으로 돌려준다
             tokens.revokeFamily(token.getFamilyId(), now);
             log.warn("이미 쓴 리프레시 토큰이 다시 들어와서 같은 로그인의 토큰을 모두 폐기했습니다. userId={}", token.getUserId());
@@ -64,8 +83,38 @@ class RefreshTokenService {
         if (!token.isUsableAt(now)) {
             return Optional.empty();
         }
-        token.markUsed(now);
-        return Optional.of(issue(token.getUserId(), token.getFamilyId(), now));
+        Issued next = issue(token.getUserId(), token.getFamilyId(), now);
+        token.markUsed(now, next.entity().getId());
+        return Optional.of(next.toIssued());
+    }
+
+    /**
+     * 응답을 놓친 클라이언트의 재시도 처리.
+     * 잠금 순서는 항상 이전 토큰 → 최신 후속 토큰(생성 순)이라 교착이 생기지 않는다.
+     */
+    private Optional<IssuedRefreshToken> retryWithinGrace(RefreshToken token, Instant now) {
+        Duration grace = properties.refreshRetryGrace();
+        Instant usedAt = token.getUsedAt();
+        UUID replacedBy = token.getReplacedBy();
+        if (grace.isZero() || grace.isNegative() || usedAt == null || replacedBy == null
+                || token.isExpiredAt(now) || !now.isBefore(usedAt.plus(grace))) {
+            return Optional.empty();
+        }
+        Optional<RefreshToken> foundSuccessor = tokens.findByIdForUpdate(replacedBy);
+        if (foundSuccessor.isEmpty()) {
+            return Optional.empty();
+        }
+        RefreshToken successor = foundSuccessor.get();
+        if (successor.isUsed() || successor.isRevoked()) {
+            return Optional.empty();
+        }
+        // 직전에 만들었지만 클라이언트가 받지 못한 후속 토큰은 폐기해 계열 안에 활성 토큰이 항상 하나만 남게 한다.
+        // usedAt은 처음 쓴 시각 그대로 두므로 재시도로 유예 시간이 연장되지 않는다.
+        successor.revoke(now);
+        Issued replacement = issue(token.getUserId(), token.getFamilyId(), now);
+        token.replaceSuccessor(replacement.entity().getId());
+        log.info("유예 시간 내 리프레시 토큰 재시도로 새 토큰을 발급했습니다. userId={}", token.getUserId());
+        return Optional.of(replacement.toIssued());
     }
 
     /** 로그아웃: 이 토큰과 같은 로그인에서 이어진 토큰을 모두 폐기한다. 없는 토큰이어도 그대로 끝낸다. */
@@ -75,12 +124,13 @@ class RefreshTokenService {
                 .ifPresent(token -> tokens.revokeFamily(token.getFamilyId(), clock.instant()));
     }
 
-    private IssuedRefreshToken issue(UUID userId, UUID familyId, Instant now) {
+    private Issued issue(UUID userId, UUID familyId, Instant now) {
         byte[] random = new byte[32];
         RANDOM.nextBytes(random);
         String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
-        tokens.save(new RefreshToken(userId, familyId, hash(rawToken), now.plus(properties.refreshTokenTtl())));
-        return new IssuedRefreshToken(userId, rawToken);
+        RefreshToken entity = tokens.save(new RefreshToken(userId, familyId, hash(rawToken),
+                now.plus(properties.refreshTokenTtl())));
+        return new Issued(entity, rawToken);
     }
 
     static byte[] hash(String rawToken) {
@@ -89,6 +139,13 @@ class RefreshTokenService {
         }
         catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256을 쓸 수 없습니다.", ex);
+        }
+    }
+
+    private record Issued(RefreshToken entity, String value) {
+
+        IssuedRefreshToken toIssued() {
+            return new IssuedRefreshToken(entity.getUserId(), value);
         }
     }
 }

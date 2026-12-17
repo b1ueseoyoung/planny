@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -15,6 +16,8 @@ public final class TestAccounts {
 
     public static final String PASSWORD = "correct horse battery";
 
+    private static final AtomicInteger NEXT_CLIENT = new AtomicInteger(1);
+
     private TestAccounts() {
     }
 
@@ -23,7 +26,12 @@ public final class TestAccounts {
     }
 
     public static SignedUp signUp(MockMvcTester mvc, String email) {
+        String remoteAddr = nextTestIp();
         MvcTestResult result = mvc.post().uri("/api/v1/auth/signup")
+                .with(request -> {
+                    request.setRemoteAddr(remoteAddr);
+                    return request;
+                })
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"email": "%s", "password": "%s"}""".formatted(email, PASSWORD))
@@ -31,6 +39,13 @@ public final class TestAccounts {
         assertThat(result).hasStatus(HttpStatus.CREATED);
         String body = new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
         return new SignedUp(email, JsonPath.read(body, "$.accessToken"), JsonPath.read(body, "$.refreshToken"));
+    }
+
+    private static String nextTestIp() {
+        int n = NEXT_CLIENT.getAndIncrement();
+        int octet3 = (n / 250) % 256;
+        int octet4 = (n % 250) + 1;
+        return "198.18." + octet3 + "." + octet4;
     }
 
     public record SignedUp(String email, String accessToken, String refreshToken) {

@@ -26,8 +26,8 @@ class LoginAttemptLimiterTests {
     private final MutableClock clock = new MutableClock(Instant.parse("2026-11-25T12:00:00Z"));
 
     private final LoginAttemptLimiter limiter = new LoginAttemptLimiter(
-            new AuthProperties(Duration.ofDays(30), 5, Duration.ofMinutes(5), Duration.ofMinutes(15),
-                    Duration.ofSeconds(5)), clock);
+            new AuthProperties(Duration.ofDays(30), Duration.ofSeconds(30), 5, Duration.ofMinutes(5),
+                    Duration.ofMinutes(15), Duration.ofSeconds(5)), clock);
 
     @Test
     void allowsUpToFourFailures() {

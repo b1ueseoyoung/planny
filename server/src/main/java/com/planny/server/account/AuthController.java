@@ -2,6 +2,7 @@ package com.planny.server.account;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,19 +20,27 @@ class AuthController {
 
     private final AuthService authService;
 
-    AuthController(AuthService authService) {
+    private final AuthIpRateLimiter ipRateLimiter;
+
+    private final ClientAddressResolver clientAddresses;
+
+    AuthController(AuthService authService, AuthIpRateLimiter ipRateLimiter, ClientAddressResolver clientAddresses) {
         this.authService = authService;
+        this.ipRateLimiter = ipRateLimiter;
+        this.clientAddresses = clientAddresses;
     }
 
     /** 가입하고 바로 로그인한 상태의 토큰을 준다. */
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    TokenResponse signup(@Valid @RequestBody SignupRequest request) {
+    TokenResponse signup(@Valid @RequestBody SignupRequest request, HttpServletRequest httpRequest) {
+        ipRateLimiter.checkSignup(clientAddresses.resolve(httpRequest));
         return authService.signup(request);
     }
 
     @PostMapping("/login")
-    TokenResponse login(@Valid @RequestBody LoginRequest request) {
+    TokenResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+        ipRateLimiter.checkLogin(clientAddresses.resolve(httpRequest));
         return authService.login(request);
     }
 

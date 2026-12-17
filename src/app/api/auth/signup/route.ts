@@ -1,5 +1,5 @@
 import { readJsonBody } from "@/lib/api/read-json";
-import { limitSignup } from "@/lib/api/rate-limit";
+import { forwardedClientIpHeaders, limitSignup } from "@/lib/api/rate-limit";
 import { getServerBaseUrl, parseUpstreamError, setAuthCookies, type ServerUser, type TokenPair } from "@/lib/server-bff";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     );
   }
 
-  // 서버에는 모든 요청이 이 서버 주소로 보여서, 주소별 제한은 여기서 한다.
+  // 웹 BFF에서 먼저 주소별 제한을 적용하고, Spring 서버에도 실제 클라이언트 주소를 전달해 BFF 주소 하나로 묶이지 않게 한다.
   const limited = limitSignup(request);
   if (limited) return limited;
 
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   try {
     upstream = await fetch(`${baseUrl}/api/v1/auth/signup`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...forwardedClientIpHeaders(request) },
       body: JSON.stringify(body),
       cache: "no-store",
     });

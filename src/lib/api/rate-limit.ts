@@ -151,6 +151,28 @@ export function getClientAddress(request: Request): string {
   return normalizeAddress(last);
 }
 
+/**
+ * Next.js BFF가 Spring 서버로 로그인·가입 요청을 넘길 때 실제 클라이언트 주소를 전달하는 헤더를 만든다.
+ * - IPv6 `/64` 키는 표준 IPv6 리터럴(`::`)로 변환해 Spring의 IP 파서와 호환되게 한다.
+ * - `PLANNY_AUTH_RATE_LIMIT_BFF_SECRET`(또는 `PLANNY_AUTH_BFF_SECRET`)가 설정돼 있으면
+ *   공유 비밀키와 `X-Planny-Client-Ip`를 함께 보내, Vercel처럼 BFF 아웃바운드 IP가 고정되지 않는 환경에서도
+ *   Spring 서버가 실제 클라이언트 주소를 안전하게 신뢰할 수 있게 한다.
+ * - 신뢰 프록시(`trusted-proxies`) 구성도 함께 동작하도록 `X-Forwarded-For`도 포함한다.
+ */
+export function forwardedClientIpHeaders(request: Request): Record<string, string> {
+  const address = getClientAddress(request);
+  if (address === UNKNOWN_ADDRESS) return {};
+  const ipLiteral = address.endsWith("/64") ? address.slice(0, -3) : address;
+  const headers: Record<string, string> = { "X-Forwarded-For": ipLiteral };
+  const secret =
+    process.env.PLANNY_AUTH_RATE_LIMIT_BFF_SECRET?.trim() || process.env.PLANNY_AUTH_BFF_SECRET?.trim();
+  if (secret) {
+    headers["X-Planny-Bff-Secret"] = secret;
+    headers["X-Planny-Client-Ip"] = ipLiteral;
+  }
+  return headers;
+}
+
 // ── 로그인·가입 제한 ────────────────────────────────────────────
 
 const MAX_KEYS = 10_000;
