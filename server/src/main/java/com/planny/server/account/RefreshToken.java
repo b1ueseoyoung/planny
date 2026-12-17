@@ -30,8 +30,11 @@ class RefreshToken extends BaseEntity {
 
     private Instant expiresAt;
 
-    /** 새 토큰으로 바꾼 시각. 이 토큰이 다시 오면 탈취로 본다 */
+    /** 새 토큰으로 바꾼 시각. 유예 시간 뒤 다시 오거나 후속 토큰이 이미 쓰였으면 탈취로 본다 */
     private @Nullable Instant usedAt;
+
+    /** 이 토큰을 바꿔 발급한 최신 후속 토큰의 id */
+    private @Nullable UUID replacedBy;
 
     private @Nullable Instant revokedAt;
 
@@ -53,6 +56,14 @@ class RefreshToken extends BaseEntity {
         return familyId;
     }
 
+    @Nullable Instant getUsedAt() {
+        return usedAt;
+    }
+
+    @Nullable UUID getReplacedBy() {
+        return replacedBy;
+    }
+
     boolean isUsed() {
         return usedAt != null;
     }
@@ -61,11 +72,24 @@ class RefreshToken extends BaseEntity {
         return revokedAt != null;
     }
 
-    boolean isUsableAt(Instant now) {
-        return !isUsed() && !isRevoked() && now.isBefore(expiresAt);
+    boolean isExpiredAt(Instant now) {
+        return !now.isBefore(expiresAt);
     }
 
-    void markUsed(Instant now) {
+    boolean isUsableAt(Instant now) {
+        return !isUsed() && !isRevoked() && !isExpiredAt(now);
+    }
+
+    void markUsed(Instant now, UUID replacedBy) {
         this.usedAt = now;
+        this.replacedBy = replacedBy;
+    }
+
+    void replaceSuccessor(UUID replacedBy) {
+        this.replacedBy = replacedBy;
+    }
+
+    void revoke(Instant now) {
+        this.revokedAt = now;
     }
 }

@@ -26,8 +26,8 @@ class AuthServiceLoginTests {
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
 
     private final LoginAttemptLimiter limiter = new LoginAttemptLimiter(
-            new AuthProperties(Duration.ofDays(30), 5, Duration.ofMinutes(5), Duration.ofMinutes(15),
-                    Duration.ofSeconds(5)),
+            new AuthProperties(Duration.ofDays(30), Duration.ofSeconds(30), 5, Duration.ofMinutes(5),
+                    Duration.ofMinutes(15), Duration.ofSeconds(5)),
             new MutableClock(Instant.parse("2026-12-01T00:00:00Z")));
 
     private AuthService service;
