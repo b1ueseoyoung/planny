@@ -279,14 +279,18 @@ test("응답을 기다리는 중에 연달아 고쳐도 빠짐없이 보내요",
   await app.unmount();
 });
 
-test("아직 서버 id가 없는 기록을 고치면 전체를 올려요", async () => {
+test("아직 서버 id가 없는 기록을 고치면 전체 교체 대신 최신 내용으로 그 기록만 다시 보내요", async () => {
+  const createdId = "33333333-3333-4333-8333-333333333333";
   const app = await mountLoggedIn({ "POST /api/transactions": { status: 500 }, "POST /api/events": { status: 500 } });
   const tx = await app.run((s) => s.addTransaction(newTx));
   app.take();
+  app.routes["POST /api/transactions"] = (body) => ({ status: 201, body: { ...(body as object), id: createdId } });
   await app.run((s) => s.updateTransaction(tx.id, { amount: 9 }));
   const [call] = app.take();
-  assert.equal(call?.key, "PUT /api/app-data");
-  assert.equal((call.body as typeof serverData).transactions.at(-1)?.amount, 9);
+  assert.equal(call?.key, "POST /api/transactions");
+  assert.equal((call.body as { amount: number }).amount, 9);
+  assert.equal(app.store.data.transactions.at(-1)?.id, createdId);
+  assert.equal(app.store.data.transactions.at(-1)?.amount, 9);
   await app.unmount();
 });
 

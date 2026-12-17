@@ -1,7 +1,9 @@
 "use client";
 
 // 앱 데이터(예산·거래·일정)를 기기에 저장하고, 로그인돼 있으면 서버와 동기화한다.
-// 저장, 통신, 확인창의 실제 방법은 platform으로 받는다. 웹 구현은 web/ 폴더에 있다.
+// 저장, 통신, 확인창, 시각·포그라운드 감지의 실제 방법은 platform으로 받는다. 웹 구현은 web/ 폴더에 있다.
+// 서버에 보내지 못한 변경은 기기의 동기화 큐(planny:sync-queue:v1)에 모아 두고,
+// 앱 재시작·포그라운드 복귀·네트워크 복구 시 순서대로 다시 보낸다.
 
 import {
   createContext,
@@ -27,11 +29,21 @@ import type {
   PredictionSource,
   Transaction,
 } from "@planny/core/types";
-import type { ApiFailure, ApiResult, AppPlatform, AuthUser, KeyValueStorage, UserPreferences } from "@planny/core/platform";
+import type { ApiFailure, AppPlatform, AuthUser, KeyValueStorage, UserPreferences } from "@planny/core/platform";
 import { isServerId } from "@planny/core/server-payload";
 import { createMockData } from "@planny/core/mock-data";
 import { todayISO } from "@planny/core/date";
 import { createEmptyPreferences, createSignedOutData, hasUnsavedChanges } from "@planny/core/session-reset";
+import {
+  enqueueSyncOp,
+  isRetryableSyncFailure,
+  nextMidnightDelayMs,
+  parseSyncQueue,
+  rewriteTempIdInQueue,
+  serializeSyncQueue,
+  type ProfilePatch,
+  type SyncOp,
+} from "@planny/core/sync-queue";
 
 const STORAGE_KEY = "calendar-ai:data:v1";
 const FIXED_EXPENSES_KEY = "planny:fixed-expenses:v1";
@@ -39,6 +51,7 @@ const MONTHLY_GOALS_KEY = "planny:monthly-goals:v1";
 const MONTHLY_BUDGETS_KEY = "planny:monthly-budgets:v1";
 const EXCLUDED_CATEGORIES_KEY = "planny:excluded-categories:v1";
 const ONBOARDED_KEY = "planny:onboarded:v1";
+const SYNC_QUEUE_KEY = "planny:sync-queue:v1";
 const LOGOUT_UNSAVED_MESSAGE =
   "서버에 저장되지 않은 변경이 있어요. 로그아웃하면 이 기기에서 지워져요.\n그래도 로그아웃할까요?";
 
@@ -55,6 +68,59 @@ function tracked<T>(request: Promise<T>): Promise<T> {
 /** 실패를 화면에 보여줄 문장으로 바꾼다. 서버가 준 안내가 있으면 그것을 쓴다 */
 function failureMessage(failure: ApiFailure, fallback: string, unreachable = fallback): string {
   return failure.reason === "http" ? (failure.message ?? fallback) : unreachable;
+}
+
+/** 대기열 항목의 실행 실패 시 사용자에게 보여줄 기본 오류 문구 */
+function opErrorFallback(op: SyncOp): string {
+  switch (op.kind) {
+    case "create-event":
+      return "일정을 서버에 저장하지 못했어요.";
+    case "update-event":
+      return "일정 수정이 서버에 반영되지 않았어요.";
+    case "delete-event":
+      return "일정 삭제가 서버에 반영되지 않았어요.";
+    case "create-transaction":
+      return "지출을 서버에 저장하지 못했어요.";
+    case "update-transaction":
+      return "지출 수정이 서버에 반영되지 않았어요.";
+    case "delete-transaction":
+      return "지출 삭제가 서버에 반영되지 않았어요.";
+    case "update-profile":
+      return "프로필 저장에 실패했어요.";
+    case "save-preferences":
+      return "보조 설정을 서버에 저장하지 못했어요.";
+    case "replace-app-data":
+      return "서버에 데이터를 올리지 못했어요.";
+  }
+}
+
+/** 같은 항목에 대한 대기열 충돌 여부를 판별하는 키 */
+function opEntityKey(op: SyncOp): string {
+  switch (op.kind) {
+    case "create-event":
+      return `event:${op.tempId}`;
+    case "update-event":
+    case "delete-event":
+      return `event:${op.id}`;
+    case "create-transaction":
+      return `tx:${op.tempId}`;
+    case "update-transaction":
+    case "delete-transaction":
+      return `tx:${op.id}`;
+    case "update-profile":
+      return "profile";
+    case "save-preferences":
+      return "preferences";
+    case "replace-app-data":
+      return "app-data";
+  }
+}
+
+interface QueuedEntry {
+  seq: number;
+  op: SyncOp;
+  /** 현재 연결에서 한 번 실패해 다음 복구·재시도를 기다리는 중인지 (저장소에는 op만 저장) */
+  deferred: boolean;
 }
 
 export type NewTransactionInput = Omit<Transaction, "id">;
@@ -81,12 +147,14 @@ export interface AuthState {
   loading: boolean;
   user: AuthUser | null;
   syncError: string | null;
+  pendingSyncCount: number;
   login: (email: string, password: string, uploadLocal: boolean) => Promise<AuthActionResult>;
   signup: (email: string, password: string, userName: string | undefined, uploadLocal: boolean) => Promise<AuthActionResult>;
   logout: () => Promise<AuthActionResult>;
   deleteAccount: () => Promise<AuthActionResult>;
   uploadLocalDataToServer: () => Promise<AuthActionResult>;
   pullFromServer: () => Promise<AuthActionResult>;
+  retrySync: () => Promise<AuthActionResult>;
 }
 
 interface AppDataContextValue {
@@ -201,10 +269,23 @@ function loadExcludedCategories(storage: KeyValueStorage): Category[] {
   return [];
 }
 
+let nextQueueSeq = 1;
+const makeEntry = (op: SyncOp, deferred = false): QueuedEntry => ({ seq: nextQueueSeq++, op, deferred });
+
+function loadSyncQueue(storage: KeyValueStorage): QueuedEntry[] {
+  try {
+    return parseSyncQueue(storage.getItem(SYNC_QUEUE_KEY)).map((op) => makeEntry(op, false));
+  } catch {
+    return [];
+  }
+}
+
 /** platform은 앱이 떠 있는 동안 바뀌지 않는 값이어야 한다. 바뀌면 세션 확인부터 다시 한다 */
 export function AppDataStoreProvider({ platform, children }: { platform: AppPlatform; children?: ReactNode }) {
-  const { storage, api, confirm, randomUUID } = platform;
-  const [today] = useState(() => todayISO());
+  const { storage, api, confirm, randomUUID, now: platformNow, subscribeForeground } = platform;
+  const getNow = useCallback(() => (platformNow ? platformNow() : new Date()), [platformNow]);
+
+  const [today, setToday] = useState<ISODate>(() => todayISO(getNow()));
   const [data, setData] = useState<AppData>(() => loadData(storage, today));
   const [fixedExpenses, setFixedExpenses] = useState<FixedExpense[]>(() => loadFixedExpenses(storage));
   const [savedGoals, setSavedGoals] = useState<MonthlyGoals>(() => loadMonthlyGoals(storage));
@@ -217,6 +298,14 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
   const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
+
+  const [initialQueue] = useState<QueuedEntry[]>(() => loadSyncQueue(storage));
+  const queueRef = useRef<QueuedEntry[]>(initialQueue);
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(initialQueue.length);
+  // 현재 서버로 보내는 중인 대기열 항목의 seq. 진행 중인 생성 요청을 새 수정과 합치지 않기 위해 추적한다
+  const inFlightSeqRef = useRef<number | null>(null);
+  // 동시에 두 개의 큐 처리 루프가 돌아 중복 요청이 나가지 않도록 단일 락을 둔다
+  const flushLockRef = useRef<Promise<boolean> | null>(null);
 
   const dataRef = useRef(data);
   useEffect(() => {
@@ -243,9 +332,24 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
   const epochRef = useRef(0);
   const profileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prefsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 0.35초 안에 이름과 예산을 연달아 바꿔도 둘 다 서버에 가도록 패치를 합쳐 둔다
+  const pendingProfilePatchRef = useRef<ProfilePatch>({});
   // 예약된 저장을 타이머를 기다리지 않고 바로 보내는 함수. 로그아웃 때 쓴다
   const profileFlushRef = useRef<(() => Promise<boolean>) | null>(null);
   const prefsFlushRef = useRef<(() => Promise<boolean>) | null>(null);
+
+  const persistQueue = useCallback(
+    (entries: QueuedEntry[]) => {
+      queueRef.current = entries;
+      setPendingSyncCount(entries.length);
+      try {
+        storage.setItem(SYNC_QUEUE_KEY, serializeSyncQueue(entries.map((e) => e.op)));
+      } catch {
+        // 저장소를 못 쓰는 환경이면 메모리 대기열로만 유지
+      }
+    },
+    [storage],
+  );
 
   useEffect(() => {
     try {
@@ -295,6 +399,304 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     }
   }, [storage, onboarded]);
 
+  const refreshToday = useCallback(() => {
+    const current = todayISO(getNow());
+    setToday((prev) => (prev === current ? prev : current));
+  }, [getNow]);
+
+  // 앱이 켜진 채 자정을 넘기면 '오늘'을 자동으로 다음 날로 바꾼다
+  useEffect(() => {
+    const delay = nextMidnightDelayMs(getNow());
+    const timer = setTimeout(() => {
+      refreshToday();
+    }, delay);
+    if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
+      timer.unref();
+    }
+    return () => clearTimeout(timer);
+  }, [today, getNow, refreshToday]);
+
+  /** 대기열에서 지금 보낼 수 있는 가장 앞 항목을 찾는다 */
+  const pickNextReadyIndex = useCallback((entries: QueuedEntry[]): number => {
+    const blockedKeys = new Set<string>();
+    const deferredEventTempIds = new Set<string>();
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      const key = opEntityKey(entry.op);
+      if (entry.deferred) {
+        blockedKeys.add(key);
+        if (entry.op.kind === "create-event") deferredEventTempIds.add(entry.op.tempId);
+        continue;
+      }
+      // 같은 항목의 앞선 작업이 실패해 보류 중이면 순서를 지키기 위해 같이 기다린다
+      if (blockedKeys.has(key)) continue;
+      // 아직 서버에 올라가지 않은 임시 일정에 연결된 지출은 그 일정이 올라갈 때까지 기다린다
+      if (
+        (entry.op.kind === "create-transaction" || entry.op.kind === "update-transaction") &&
+        entry.op.tx.eventId &&
+        deferredEventTempIds.has(entry.op.tx.eventId)
+      ) {
+        continue;
+      }
+      return i;
+    }
+    return -1;
+  }, []);
+
+  /** 단일 대기열 작업을 서버로 실행하고, 성공 시 임시 id 치환과 상태 갱신을 반영한다 */
+  const executeOp = useCallback(
+    async (op: SyncOp, epoch: number): Promise<{ ok: true } | { ok: false; failure: ApiFailure }> => {
+      const stale = () => epoch !== epochRef.current;
+
+      switch (op.kind) {
+        case "create-event": {
+          const result = await tracked(api.createEvent(op.event));
+          if (!result.ok) return { ok: false, failure: result };
+          if (!stale()) {
+            const created = result.data;
+            const apply = (prev: AppData): AppData => ({
+              ...prev,
+              events: prev.events.map((e) => (e.id === op.tempId ? created : e)),
+              transactions: prev.transactions.map((t) => (t.eventId === op.tempId ? { ...t, eventId: created.id } : t)),
+            });
+            dataRef.current = apply(dataRef.current);
+            setData(apply);
+            // 남은 대기열에 이 임시 id를 쓰는 수정·삭제·연결 지출이 있으면 확정된 서버 id로 바꾼다
+            const rewritten = rewriteTempIdInQueue(
+              queueRef.current.map((e) => e.op),
+              "event",
+              op.tempId,
+              created.id,
+            );
+            persistQueue(
+              queueRef.current.map((entry, idx) => ({
+                seq: entry.seq,
+                op: rewritten[idx] ?? entry.op,
+                deferred: entry.deferred,
+              })),
+            );
+          }
+          return { ok: true };
+        }
+
+        case "update-event": {
+          const result = await tracked(api.updateEvent(op.id, op.event));
+          // 다른 기기에서 이미 삭제된 항목(404)이면 대기열을 막지 않고 정리한다
+          if (!result.ok && !(result.reason === "http" && result.status === 404)) {
+            return { ok: false, failure: result };
+          }
+          return { ok: true };
+        }
+
+        case "delete-event": {
+          const result = await tracked(api.deleteEvent(op.id));
+          if (!result.ok) return { ok: false, failure: result };
+          return { ok: true };
+        }
+
+        case "create-transaction": {
+          const result = await tracked(api.createTransaction(op.tx));
+          if (!result.ok) return { ok: false, failure: result };
+          if (!stale()) {
+            const created = result.data;
+            const apply = (prev: AppData): AppData => ({
+              ...prev,
+              transactions: prev.transactions.map((t) => (t.id === op.tempId ? created : t)),
+            });
+            dataRef.current = apply(dataRef.current);
+            setData(apply);
+            const rewritten = rewriteTempIdInQueue(
+              queueRef.current.map((e) => e.op),
+              "transaction",
+              op.tempId,
+              created.id,
+            );
+            persistQueue(
+              queueRef.current.map((entry, idx) => ({
+                seq: entry.seq,
+                op: rewritten[idx] ?? entry.op,
+                deferred: entry.deferred,
+              })),
+            );
+          }
+          return { ok: true };
+        }
+
+        case "update-transaction": {
+          const result = await tracked(api.updateTransaction(op.id, op.tx));
+          if (!result.ok && !(result.reason === "http" && result.status === 404)) {
+            return { ok: false, failure: result };
+          }
+          return { ok: true };
+        }
+
+        case "delete-transaction": {
+          const result = await tracked(api.deleteTransaction(op.id));
+          if (!result.ok) return { ok: false, failure: result };
+          return { ok: true };
+        }
+
+        case "update-profile": {
+          const result = await tracked(api.updateProfile(op.patch));
+          if (!result.ok) return { ok: false, failure: result };
+          if (!stale()) setUser(result.data);
+          return { ok: true };
+        }
+
+        case "save-preferences": {
+          const result = await tracked(api.savePreferences(op.preferences));
+          if (!result.ok) return { ok: false, failure: result };
+          return { ok: true };
+        }
+
+        case "replace-app-data": {
+          const result = await tracked(api.replaceAppData(op.data));
+          if (!result.ok) return { ok: false, failure: result };
+          if (!stale()) {
+            dataRef.current = result.data;
+            setData(result.data);
+          }
+          return { ok: true };
+        }
+      }
+    },
+    [api, persistQueue],
+  );
+
+  /** 대기열을 순서대로 비운다. retryDeferred=true면 이전에 실패해 보류해 둔 항목도 모두 다시 시도한다 */
+  const flushQueue = useCallback(
+    async (options: { retryDeferred?: boolean } = {}): Promise<boolean> => {
+      if (!authRef.current) return queueRef.current.length === 0;
+      if (options.retryDeferred && queueRef.current.some((e) => e.deferred)) {
+        persistQueue(queueRef.current.map((e) => ({ ...e, deferred: false })));
+      }
+      if (flushLockRef.current) {
+        await flushLockRef.current;
+        // 락을 기다리는 동안 새 항목이나 재시도 요청이 들어왔으면 한 번 더 확인한다
+        if (options.retryDeferred && queueRef.current.some((e) => e.deferred)) {
+          persistQueue(queueRef.current.map((e) => ({ ...e, deferred: false })));
+        }
+        if (pickNextReadyIndex(queueRef.current) === -1) {
+          return queueRef.current.length === 0;
+        }
+      }
+
+      const epoch = epochRef.current;
+      const run = (async (): Promise<boolean> => {
+        while (authRef.current && epoch === epochRef.current) {
+          const idx = pickNextReadyIndex(queueRef.current);
+          if (idx === -1) break;
+
+          const entry = queueRef.current[idx];
+          inFlightSeqRef.current = entry.seq;
+          const outcome = await executeOp(entry.op, epoch);
+          inFlightSeqRef.current = null;
+
+          if (epoch !== epochRef.current) return false;
+
+          const currentIdx = queueRef.current.findIndex((e) => e.seq === entry.seq);
+          if (outcome.ok) {
+            if (currentIdx !== -1) {
+              const next = [...queueRef.current];
+              next.splice(currentIdx, 1);
+              persistQueue(next);
+            }
+            setSyncError(null);
+          } else {
+            const msg = failureMessage(
+              outcome.failure,
+              opErrorFallback(entry.op),
+              entry.op.kind === "replace-app-data"
+                ? "서버와 연결하지 못했어요."
+                : entry.op.kind === "update-profile"
+                  ? "서버와 동기화하지 못했어요."
+                  : opErrorFallback(entry.op),
+            );
+            setSyncError(msg);
+            if (isRetryableSyncFailure(outcome.failure)) {
+              // 일시적 오류는 대기열에 남겨 두되 현재 패스에서는 보류(deferred) 표시해 무한 루프를 막는다
+              if (currentIdx !== -1) {
+                const next = [...queueRef.current];
+                next[currentIdx] = { ...queueRef.current[currentIdx], deferred: true };
+                persistQueue(next);
+              }
+              // 전체 재시도 모드에서는 첫 일시적 실패 시 나머지 항목도 순서 보존을 위해 멈춘다
+              if (options.retryDeferred) break;
+            } else {
+              // 400·422 같은 영구 거절은 안내만 남기고 대기열에서 빼서 뒤의 정상 작업을 막지 않는다
+              if (currentIdx !== -1) {
+                const next = [...queueRef.current];
+                next.splice(currentIdx, 1);
+                persistQueue(next);
+              }
+            }
+          }
+        }
+        return queueRef.current.length === 0;
+      })();
+
+      flushLockRef.current = run;
+      try {
+        return await run;
+      } finally {
+        if (flushLockRef.current === run) {
+          flushLockRef.current = null;
+        }
+      }
+    },
+    [executeOp, persistQueue, pickNextReadyIndex],
+  );
+
+  /** 새 변경을 대기열에 안전하게 추가하고(진행 중인 앞 요청은 건드리지 않음) 즉시 전송을 시작한다 */
+  const enqueueAndFlush = useCallback(
+    (op: SyncOp): Promise<boolean> => {
+      const inFlightSeq = inFlightSeqRef.current;
+      const current = queueRef.current;
+      const inFlightIdx = inFlightSeq !== null ? current.findIndex((e) => e.seq === inFlightSeq) : -1;
+
+      if (inFlightIdx !== -1) {
+        // 진행 중인 요청은 이미 서버로 나갔으므로 그 뒤쪽 대기열만 합친다
+        const before = current.slice(0, inFlightIdx + 1);
+        const afterOps = enqueueSyncOp(
+          current.slice(inFlightIdx + 1).map((e) => e.op),
+          op,
+        );
+        const oldByOp = new Map<SyncOp, QueuedEntry>(current.slice(inFlightIdx + 1).map((e) => [e.op, e]));
+        const nextEntries: QueuedEntry[] = [
+          ...before,
+          ...afterOps.map((item) => oldByOp.get(item) ?? makeEntry(item, false)),
+        ];
+        persistQueue(nextEntries);
+      } else {
+        const mergedOps = enqueueSyncOp(
+          current.map((e) => e.op),
+          op,
+        );
+        const oldByOp = new Map<SyncOp, QueuedEntry>(current.map((e) => [e.op, e]));
+        // 새로 갱신되거나 추가된 항목은 deferred를 해제해 바로 전송을 시도한다
+        const nextEntries: QueuedEntry[] = mergedOps.map((item) => {
+          const existing = oldByOp.get(item);
+          return existing ?? makeEntry(item, false);
+        });
+        persistQueue(nextEntries);
+      }
+
+      return flushQueue();
+    },
+    [flushQueue, persistQueue],
+  );
+
+  // 화면이 다시 보이거나 온라인으로 돌아오면 날짜를 갱신하고 못 보낸 변경을 다시 보낸다
+  useEffect(() => {
+    if (!subscribeForeground) return;
+    return subscribeForeground(() => {
+      refreshToday();
+      if (authRef.current && queueRef.current.length > 0) {
+        void flushQueue({ retryDeferred: true });
+      }
+    });
+  }, [flushQueue, refreshToday, subscribeForeground]);
+
   const pushPreferences = useCallback(
     async (payload: UserPreferences): Promise<boolean> => {
       if (!authRef.current) return true;
@@ -302,10 +704,26 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       const result = await tracked(api.savePreferences(payload));
       const stale = epoch !== epochRef.current;
       if (result.ok || (stale && result.reason === "http")) return true;
-      if (!stale) setSyncError("보조 설정을 서버에 저장하지 못했어요.");
+      if (!stale) {
+        setSyncError("보조 설정을 서버에 저장하지 못했어요.");
+        if (isRetryableSyncFailure(result)) {
+          const oldByOp = new Map<SyncOp, QueuedEntry>(queueRef.current.map((e) => [e.op, e]));
+          const mergedOps = enqueueSyncOp(
+            queueRef.current.map((e) => e.op),
+            { kind: "save-preferences", preferences: payload },
+          );
+          persistQueue(
+            mergedOps.map((item) =>
+              item.kind === "save-preferences"
+                ? makeEntry(item, true)
+                : (oldByOp.get(item) ?? makeEntry(item, false)),
+            ),
+          );
+        }
+      }
       return false;
     },
-    [api],
+    [api, persistQueue],
   );
 
   const schedulePreferencesSync = useCallback(
@@ -324,6 +742,17 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
 
   const pullFromServer = useCallback(async (): Promise<AuthActionResult> => {
     const epoch = epochRef.current;
+    // 못 보낸 변경이 기기에 남아 있으면 먼저 올려 보고, 아직 남으면 서버 데이터로 덮어쓰지 않는다
+    if (queueRef.current.length > 0) {
+      const drained = await flushQueue({ retryDeferred: true });
+      if (epoch !== epochRef.current) return { ok: false, error: "로그아웃돼서 서버 데이터를 불러오지 않았어요." };
+      if (!drained) {
+        const msg = syncErrorRef.current ?? "서버에 아직 보내지 못한 변경이 있어 불러오기를 건너뛰었어요.";
+        setSyncError(msg);
+        return { ok: false, error: msg };
+      }
+    }
+
     const [appResult, prefsResult] = await Promise.all([api.getAppData(), api.getPreferences()]);
     // 기다리는 동안 로그아웃됐다면 지운 데이터를 되살리지 않는다
     if (epoch !== epochRef.current) return { ok: false, error: "로그아웃돼서 서버 데이터를 불러오지 않았어요." };
@@ -337,6 +766,11 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       setSyncError(msg);
       return { ok: false, error: msg };
     }
+    // 서버 응답을 기다리는 사이 새 오프라인 변경이 생겼으면 덮어쓰지 않는다
+    if (queueRef.current.length > 0) {
+      return { ok: true };
+    }
+    dataRef.current = appResult.data;
     setData(appResult.data);
     if (prefsResult.ok) {
       const prefs = prefsResult.data;
@@ -347,7 +781,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     }
     setSyncError(null);
     return { ok: true };
-  }, [api]);
+  }, [api, flushQueue]);
 
   const uploadAppData = useCallback(
     async (payload: AppData): Promise<AuthActionResult> => {
@@ -357,13 +791,23 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       if (!result.ok) {
         const msg = failureMessage(result, "서버에 데이터를 올리지 못했어요.", "서버와 연결하지 못했어요.");
         setSyncError(msg);
+        if (isRetryableSyncFailure(result)) {
+          const mergedOps = enqueueSyncOp(
+            queueRef.current.map((e) => e.op),
+            { kind: "replace-app-data", data: payload },
+          );
+          persistQueue(mergedOps.map((item) => makeEntry(item, true)));
+        }
         return { ok: false, error: msg };
       }
+      // 전체 교체에 성공했으므로 이전 앱 데이터 항목 대기열은 정리한다 (보조 설정 대기열만 유지)
+      persistQueue(queueRef.current.filter((e) => e.op.kind === "save-preferences"));
+      dataRef.current = result.data;
       setData(result.data);
       setSyncError(null);
       return { ok: true };
     },
-    [api],
+    [api, persistQueue],
   );
 
   const uploadLocalDataToServer = useCallback(async (): Promise<AuthActionResult> => {
@@ -374,7 +818,13 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     return result;
   }, [pushPreferences, uploadAppData]);
 
-  // 앱 시작 시 서버 세션 확인 → 로그인 상태면 서버 데이터 불러오기
+  const retrySync = useCallback(async (): Promise<AuthActionResult> => {
+    if (!authRef.current) return { ok: true };
+    const drained = await flushQueue({ retryDeferred: true });
+    return drained ? { ok: true } : { ok: false, error: syncErrorRef.current ?? "동기화에 실패했어요." };
+  }, [flushQueue]);
+
+  // 앱 시작 시 서버 세션 확인 → 로그인 상태면 못 보낸 변경을 먼저 올린 뒤 서버 데이터 불러오기
   useEffect(() => {
     let active = true;
     const epoch = epochRef.current;
@@ -387,8 +837,11 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
           setSyncError("서버가 응답하지 않아 로그인 상태를 확인하지 못했어요. 잠시 뒤 새로고침해 주세요.");
         } else {
           setAuthenticated(session.authenticated);
+          authRef.current = session.authenticated;
           setUser(session.user);
-          if (session.authenticated) await pullFromServer();
+          if (session.authenticated) {
+            await pullFromServer();
+          }
         }
       }
       if (active) setAuthLoading(false);
@@ -410,6 +863,8 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       setSyncError(null);
       // 처음 안내가 남아 있으면 '새로 시작'이 이 계정의 서버 데이터를 빈 데이터로 덮어쓸 수 있어서 닫는다
       setOnboarded(true);
+      // 새 로그인 시작 시 이전 비로그인/잔여 대기열은 선택한 동기화 방향에 맞게 정리한다
+      persistQueue([]);
       if (uploadLocal) {
         await uploadAppData(dataRef.current);
         await pushPreferences(prefsRef.current);
@@ -418,7 +873,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       }
       return { ok: true };
     },
-    [api, pullFromServer, pushPreferences, uploadAppData],
+    [api, persistQueue, pullFromServer, pushPreferences, uploadAppData],
   );
 
   const signup = useCallback(
@@ -436,6 +891,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       authRef.current = true;
       setUser(result.data);
       setSyncError(null);
+      persistQueue([]);
       if (uploadLocal) {
         await uploadAppData({
           ...dataRef.current,
@@ -447,7 +903,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       }
       return { ok: true };
     },
-    [api, pullFromServer, pushPreferences, uploadAppData],
+    [api, persistQueue, pullFromServer, pushPreferences, uploadAppData],
   );
 
   /** 예약된 저장 타이머를 취소한다. 다음 계정으로 저장 요청이 나가지 않게 로그아웃·탈퇴 때 쓴다 */
@@ -458,6 +914,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     prefsTimerRef.current = null;
     profileFlushRef.current = null;
     prefsFlushRef.current = null;
+    pendingProfilePatchRef.current = {};
   }, []);
 
   /** 서버 세션이 끝난 뒤의 공통 정리. 기기 데이터는 건드리지 않는다 */
@@ -465,20 +922,27 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     epochRef.current += 1;
     authRef.current = false;
     cancelScheduledSaves();
+    persistQueue([]);
     setAuthenticated(false);
     setUser(null);
     setSyncError(null);
-  }, [cancelScheduledSaves]);
+  }, [cancelScheduledSaves, persistQueue]);
 
   const logout = useCallback(async (): Promise<AuthActionResult> => {
-    // 예약된 저장을 타이머를 기다리지 않고 먼저 보내 본다
+    // 예약된 저장(디바운스 중인 프로필·보조 설정)을 타이머를 기다리지 않고 먼저 보내 본다
     const pending = [profileFlushRef.current, prefsFlushRef.current].filter((f) => f !== null);
-    cancelScheduledSaves();
+    if (profileTimerRef.current) clearTimeout(profileTimerRef.current);
+    if (prefsTimerRef.current) clearTimeout(prefsTimerRef.current);
+    profileTimerRef.current = null;
+    prefsTimerRef.current = null;
+    profileFlushRef.current = null;
+    prefsFlushRef.current = null;
     const results = await Promise.all(pending.map((flush) => flush()));
     const unsaved = hasUnsavedChanges({
       syncError: syncErrorRef.current,
       flushFailed: results.includes(false),
       inFlight: inflight.count,
+      pendingCount: queueRef.current.length,
     });
     if (unsaved && !(await confirm(LOGOUT_UNSAVED_MESSAGE))) {
       return { ok: false, error: "로그아웃을 취소했어요." };
@@ -503,7 +967,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     // 다음 사람이 첫 방문처럼 처음 안내를 보게 한다
     setOnboarded(false);
     return { ok: true };
-  }, [api, cancelScheduledSaves, confirm, endSession]);
+  }, [api, confirm, endSession]);
 
   const deleteAccount = useCallback(async (): Promise<AuthActionResult> => {
     const result = await api.deleteAccount();
@@ -516,18 +980,38 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
   }, [api, endSession]);
 
   const syncProfile = useCallback(
-    (patch: { userName?: string; budget?: number }) => {
+    (patch: ProfilePatch) => {
       if (!authRef.current) return;
+      // 이름과 예산을 짧은 간격으로 연달아 바꿔도 앞의 필드가 덮어써지지 않게 누적 합친다
+      pendingProfilePatchRef.current = { ...pendingProfilePatchRef.current, ...patch };
       if (profileTimerRef.current) clearTimeout(profileTimerRef.current);
       const send = async (): Promise<boolean> => {
+        const merged = pendingProfilePatchRef.current;
+        pendingProfilePatchRef.current = {};
+        if (Object.keys(merged).length === 0) return true;
+
         const epoch = epochRef.current;
-        const result = await tracked(api.updateProfile(patch));
+        const result = await tracked(api.updateProfile(merged));
         if (epoch !== epochRef.current) return result.ok;
         if (result.ok) {
           setUser(result.data);
           setSyncError(null);
         } else {
           setSyncError(failureMessage(result, "프로필 저장에 실패했어요.", "서버와 동기화하지 못했어요."));
+          if (isRetryableSyncFailure(result)) {
+            const oldByOp = new Map<SyncOp, QueuedEntry>(queueRef.current.map((e) => [e.op, e]));
+            const mergedOps = enqueueSyncOp(
+              queueRef.current.map((e) => e.op),
+              { kind: "update-profile", patch: merged },
+            );
+            persistQueue(
+              mergedOps.map((item) =>
+                item.kind === "update-profile"
+                  ? makeEntry(item, true)
+                  : (oldByOp.get(item) ?? makeEntry(item, false)),
+              ),
+            );
+          }
         }
         return result.ok;
       };
@@ -538,48 +1022,37 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
         void send();
       }, 350);
     },
-    [api],
+    [api, persistQueue],
   );
 
-  /** 결과를 기다리지 않는 저장. 성공하면 남은 오류 안내를 지우고, 실패하면 이유를 알린다 */
-  const reportSync = useCallback(async (request: Promise<ApiResult>, fallback: string) => {
-    const result = await tracked(request);
-    setSyncError(result.ok ? null : failureMessage(result, fallback));
-  }, []);
+  const addEvent = useCallback(
+    (prediction: EventPrediction, source: PredictionSource) => {
+      const tempId = `evt_${randomUUID().slice(0, 8)}`;
+      const event: CalendarEvent = {
+        id: tempId,
+        title: prediction.title,
+        startDate: prediction.startDate,
+        endDate: prediction.endDate,
+        eventType: prediction.eventType,
+        location: prediction.location,
+        people: prediction.people ?? [],
+        prediction,
+        source,
+      };
+      const apply = (prev: AppData): AppData => ({ ...prev, events: [...prev.events, event] });
+      dataRef.current = apply(dataRef.current);
+      setData(apply);
 
-  const addEvent = useCallback((prediction: EventPrediction, source: PredictionSource) => {
-    const tempId = `evt_${randomUUID().slice(0, 8)}`;
-    const event: CalendarEvent = {
-      id: tempId,
-      title: prediction.title,
-      startDate: prediction.startDate,
-      endDate: prediction.endDate,
-      eventType: prediction.eventType,
-      location: prediction.location,
-      people: prediction.people ?? [],
-      prediction,
-      source,
-    };
-    setData((prev) => ({ ...prev, events: [...prev.events, event] }));
+      if (authRef.current) {
+        const { id: _tempId, ...body } = event;
+        void _tempId;
+        void enqueueAndFlush({ kind: "create-event", tempId, event: body });
+      }
 
-    if (authRef.current) {
-      void tracked(api.createEvent(event)).then((result) => {
-        if (!result.ok) {
-          setSyncError(failureMessage(result, "일정을 서버에 저장하지 못했어요."));
-          return;
-        }
-        const created = result.data;
-        setData((prev) => ({
-          ...prev,
-          events: prev.events.map((e) => (e.id === tempId ? created : e)),
-          transactions: prev.transactions.map((t) => (t.eventId === tempId ? { ...t, eventId: created.id } : t)),
-        }));
-        setSyncError(null);
-      });
-    }
-
-    return event;
-  }, [api, randomUUID]);
+      return event;
+    },
+    [enqueueAndFlush, randomUUID],
+  );
 
   const updateEvent = useCallback(
     (id: string, patch: UpdateEventPatch) => {
@@ -587,59 +1060,60 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
         ...prev,
         events: prev.events.map((e) => (e.id === id ? { ...e, ...patch } : e)),
       });
-      setData(apply);
       // setData에 넘긴 함수는 나중에 실행될 수 있어서, 서버에 보낼 값은 여기서 따로 계산한다
       dataRef.current = apply(dataRef.current);
+      setData(apply);
       const target = dataRef.current.events.find((e) => e.id === id);
 
       if (authRef.current && target) {
-        if (isServerId(id)) {
-          void reportSync(api.updateEvent(id, target), "일정 수정이 서버에 반영되지 않았어요.");
-        } else {
-          void uploadAppData(dataRef.current);
+        const { id: _id, ...body } = target;
+        void _id;
+        // 임시 id여도 전체 교체(PUT /api/app-data) 대신 대기열의 생성 항목에 합치거나 순서대로 보낸다
+        void enqueueAndFlush({ kind: "update-event", id, event: body });
+      }
+    },
+    [enqueueAndFlush],
+  );
+
+  const removeEvent = useCallback(
+    (id: string) => {
+      const apply = (prev: AppData): AppData => ({
+        ...prev,
+        events: prev.events.filter((e) => e.id !== id),
+        transactions: prev.transactions.map((t) => (t.eventId === id ? { ...t, eventId: undefined } : t)),
+      });
+      dataRef.current = apply(dataRef.current);
+      setData(apply);
+
+      if (authRef.current) {
+        const hasPendingCreate = queueRef.current.some((e) => e.op.kind === "create-event" && e.op.tempId === id);
+        if (isServerId(id) || hasPendingCreate) {
+          void enqueueAndFlush({ kind: "delete-event", id });
         }
       }
     },
-    [api, reportSync, uploadAppData],
+    [enqueueAndFlush],
   );
 
-  const removeEvent = useCallback((id: string) => {
-    setData((prev) => ({
-      ...prev,
-      events: prev.events.filter((e) => e.id !== id),
-      transactions: prev.transactions.map((t) => (t.eventId === id ? { ...t, eventId: undefined } : t)),
-    }));
+  const addTransaction = useCallback(
+    (input: NewTransactionInput) => {
+      const tempId = `tx_${randomUUID().slice(0, 8)}`;
+      const tx: Transaction = {
+        id: tempId,
+        ...input,
+      };
+      const apply = (prev: AppData): AppData => ({ ...prev, transactions: [...prev.transactions, tx] });
+      dataRef.current = apply(dataRef.current);
+      setData(apply);
 
-    if (authRef.current && isServerId(id)) {
-      void reportSync(api.deleteEvent(id), "일정 삭제가 서버에 반영되지 않았어요.");
-    }
-  }, [api, reportSync]);
+      if (authRef.current) {
+        void enqueueAndFlush({ kind: "create-transaction", tempId, tx: input });
+      }
 
-  const addTransaction = useCallback((input: NewTransactionInput) => {
-    const tempId = `tx_${randomUUID().slice(0, 8)}`;
-    const tx: Transaction = {
-      id: tempId,
-      ...input,
-    };
-    setData((prev) => ({ ...prev, transactions: [...prev.transactions, tx] }));
-
-    if (authRef.current) {
-      void tracked(api.createTransaction(input)).then((result) => {
-        if (!result.ok) {
-          setSyncError(failureMessage(result, "지출을 서버에 저장하지 못했어요."));
-          return;
-        }
-        const created = result.data;
-        setData((prev) => ({
-          ...prev,
-          transactions: prev.transactions.map((t) => (t.id === tempId ? created : t)),
-        }));
-        setSyncError(null);
-      });
-    }
-
-    return tx;
-  }, [api, randomUUID]);
+      return tx;
+    },
+    [enqueueAndFlush, randomUUID],
+  );
 
   const updateTransaction = useCallback(
     (id: string, patch: UpdateTransactionPatch) => {
@@ -647,32 +1121,41 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
         ...prev,
         transactions: prev.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)),
       });
-      setData(apply);
       // setData에 넘긴 함수는 나중에 실행될 수 있어서, 서버에 보낼 값은 여기서 따로 계산한다
       dataRef.current = apply(dataRef.current);
+      setData(apply);
       const target = dataRef.current.transactions.find((t) => t.id === id);
 
       if (authRef.current && target) {
-        if (isServerId(id)) {
-          void reportSync(api.updateTransaction(id, target), "지출 수정이 서버에 반영되지 않았어요.");
-        } else {
-          void uploadAppData(dataRef.current);
+        const { id: _id, ...body } = target;
+        void _id;
+        // 임시 id여도 전체 교체 대신 대기열에서 생성 항목과 합치거나 순서대로 보낸다
+        void enqueueAndFlush({ kind: "update-transaction", id, tx: body });
+      }
+    },
+    [enqueueAndFlush],
+  );
+
+  const removeTransaction = useCallback(
+    (id: string) => {
+      const apply = (prev: AppData): AppData => ({
+        ...prev,
+        transactions: prev.transactions.filter((t) => t.id !== id),
+      });
+      dataRef.current = apply(dataRef.current);
+      setData(apply);
+
+      if (authRef.current) {
+        const hasPendingCreate = queueRef.current.some(
+          (e) => e.op.kind === "create-transaction" && e.op.tempId === id,
+        );
+        if (isServerId(id) || hasPendingCreate) {
+          void enqueueAndFlush({ kind: "delete-transaction", id });
         }
       }
     },
-    [api, reportSync, uploadAppData],
+    [enqueueAndFlush],
   );
-
-  const removeTransaction = useCallback((id: string) => {
-    setData((prev) => ({
-      ...prev,
-      transactions: prev.transactions.filter((t) => t.id !== id),
-    }));
-
-    if (authRef.current && isServerId(id)) {
-      void reportSync(api.deleteTransaction(id), "지출 삭제가 서버에 반영되지 않았어요.");
-    }
-  }, [api, reportSync]);
 
   const importTransactions = useCallback(
     (inputs: NewTransactionInput[]) => {
@@ -682,6 +1165,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       }));
       if (created.length === 0) return 0;
       const next: AppData = { ...dataRef.current, transactions: [...dataRef.current.transactions, ...created] };
+      dataRef.current = next;
       setData(next);
       if (authRef.current) {
         void uploadAppData(next);
@@ -693,6 +1177,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
 
   const replaceAppData = useCallback(
     (next: AppData) => {
+      dataRef.current = next;
       setData(next);
       if (authRef.current) {
         void uploadAppData(next);
@@ -703,7 +1188,9 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
 
   const setBudget = useCallback(
     (budget: number) => {
-      setData((prev) => ({ ...prev, budget }));
+      const apply = (prev: AppData): AppData => ({ ...prev, budget });
+      dataRef.current = apply(dataRef.current);
+      setData(apply);
       syncProfile({ budget });
     },
     [syncProfile],
@@ -740,7 +1227,9 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
 
   const setUserName = useCallback(
     (userName: string) => {
-      setData((prev) => ({ ...prev, userName }));
+      const apply = (prev: AppData): AppData => ({ ...prev, userName });
+      dataRef.current = apply(dataRef.current);
+      setData(apply);
       syncProfile({ userName });
     },
     [syncProfile],
@@ -831,6 +1320,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
 
   const resetToMock = useCallback(() => {
     const next = createMockData(today);
+    dataRef.current = next;
     setData(next);
     setFixedExpenses([]);
     setSavedGoals({});
@@ -850,6 +1340,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       transactions: [],
       events: [],
     };
+    dataRef.current = next;
     setData(next);
     setFixedExpenses([]);
     setSavedGoals({});
@@ -869,7 +1360,9 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
         // 로그아웃으로 비운 기기에서는 보여줄 샘플이 없으니 새로 만든다
         const current = dataRef.current;
         if (!authRef.current && current.transactions.length === 0 && current.events.length === 0) {
-          setData(createMockData(today));
+          const mock = createMockData(today);
+          dataRef.current = mock;
+          setData(mock);
         }
         return;
       }
@@ -883,6 +1376,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
         transactions: imported,
         events: [],
       };
+      dataRef.current = next;
       setData(next);
       setFixedExpenses([]);
       setSavedGoals({});
@@ -907,12 +1401,14 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       loading: authLoading,
       user,
       syncError,
+      pendingSyncCount,
       login,
       signup,
       logout,
       deleteAccount,
       uploadLocalDataToServer,
       pullFromServer,
+      retrySync,
     }),
     [
       serverConfigured,
@@ -920,12 +1416,14 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       authLoading,
       user,
       syncError,
+      pendingSyncCount,
       login,
       signup,
       logout,
       deleteAccount,
       uploadLocalDataToServer,
       pullFromServer,
+      retrySync,
     ],
   );
 
