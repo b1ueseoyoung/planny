@@ -83,4 +83,8 @@ export interface AppPlatform {
   /** 되돌릴 수 없는 일을 하기 전에 묻는다. 사용자가 계속하기를 고르면 true */
   confirm(message: string): Promise<boolean>;
   randomUUID(): string;
+  /** 현재 시각을 돌려준다 (테스트에서 자정 넘김을 재현할 때 바꿀 수 있다) */
+  now?: () => Date;
+  /** 화면이 다시 보이거나 네트워크가 돌아올 때 알림을 받는다 */
+  subscribeForeground?: (listener: () => void) => () => void;
 }

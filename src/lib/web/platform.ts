@@ -12,4 +12,18 @@ export const webPlatform: AppPlatform = {
   api: webApi,
   confirm: async (message) => window.confirm(message),
   randomUUID: () => crypto.randomUUID(),
+  now: () => new Date(),
+  subscribeForeground: (listener) => {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") listener();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", listener);
+    window.addEventListener("online", listener);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", listener);
+      window.removeEventListener("online", listener);
+    };
+  },
 };
