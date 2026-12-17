@@ -175,6 +175,17 @@ class AuthTests {
         return mvc.post().uri(uri).contentType(MediaType.APPLICATION_JSON).content(json).exchange();
     }
 
+    private MvcTestResult postFrom(String uri, String json, String remoteAddr) {
+        return mvc.post().uri(uri)
+                .with(request -> {
+                    request.setRemoteAddr(remoteAddr);
+                    return request;
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json)
+                .exchange();
+    }
+
     private UUID userIdOf(String email) {
         return jdbc.sql("SELECT id FROM users WHERE email = ?").param(email.toLowerCase(Locale.ROOT)).query(UUID.class).single();
     }
@@ -204,7 +215,7 @@ class AuthTests {
             for (int i = 0; i < requests; i++) {
                 statuses.add(executor.submit(() -> {
                     start.await();
-                    return post("/api/v1/auth/login", wrong).getResponse().getStatus();
+                    return postFrom("/api/v1/auth/login", wrong, "198.18.200.1").getResponse().getStatus();
                 }));
             }
             start.countDown();
