@@ -6,11 +6,13 @@ on:
   pull_request:
     paths-ignore:
       - "server/**"
+      - "apps/**"
       - "**.md"
   push:
     branches: [main]
     paths-ignore:
       - "server/**"
+      - "apps/**"
       - "**.md"
 
 permissions:
