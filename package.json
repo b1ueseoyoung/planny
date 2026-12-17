@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck:core": "tsc -p packages/core",
-    "test:store": "node --import tsx --test tests/store/store.test.ts",
+    "test:store": "node --import tsx --test \"tests/store/*.test.ts\"",
     "test:security": "node --import tsx --test \"tests/security/*.test.ts\"",
     "posttest": "npm run test:security",
     "eval:prediction": "node --import tsx evals/prediction/run.mts",

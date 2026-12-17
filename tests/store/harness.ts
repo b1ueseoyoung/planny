@@ -22,6 +22,7 @@ export const KEYS = {
   budgets: "planny:monthly-budgets:v1",
   excluded: "planny:excluded-categories:v1",
   onboarded: "planny:onboarded:v1",
+  queue: "planny:sync-queue:v1",
 } as const;
 
 export const EVENT_ID = "11111111-1111-4111-8111-111111111111";
