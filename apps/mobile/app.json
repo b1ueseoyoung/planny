@@ -51,7 +51,9 @@
             "./assets/fonts/WantedSans-Bold.ttf"
           ]
         }
-      ]
+      ],
+      "expo-sqlite",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true
