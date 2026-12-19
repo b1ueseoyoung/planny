@@ -14,16 +14,29 @@ npx expo start
 - **iOS 시뮬레이터**: macOS + Xcode 환경에서 `npm run ios`
 - **Android 에뮬레이터**: Android Studio 에뮬레이터 실행 후 `npm run android`
 
+## 환경 변수 (선택)
+
+로그인과 서버 동기화를 켜려면 `apps/mobile/.env.local`에 Spring Boot API 주소를 넣어요:
+
+```bash
+EXPO_PUBLIC_API_URL=http://<PC-로컬-IP>:8080
+```
+
+- 설정하지 않아도 앱은 기기 전용 모드(SQLite)로 정상 동작해요.
+- 액세스·리프레시 토큰은 `expo-secure-store`(iOS Keychain / Android Keystore)에만 저장하고, 일정·지출·예산·오프라인 동기화 큐·테마는 `expo-sqlite`(`planny.db`)에 저장해요.
+- 로그아웃하면 기기의 토큰과 계정 데이터가 모두 초기화돼요.
+
 ## 검사 명령어
 
 ```bash
 cd apps/mobile
 npm run typecheck
 npm run lint
+npm test
 ```
 
 ## 버전 고정 규칙
 
 - Expo 58은 `react@19.3.0`, `react-native@0.88.2`, `typescript@~6.0.3`을 써요(웹은 `react@19.3.1`, `typescript@^5`).
 - `.github/dependabot.yml`에서 Expo 관리 패키지는 자동 업그레이드에서 제외되어 있어요. Expo SDK를 올릴 때는 `npx expo install --fix`로 함께 맞춰요.
-- 색상 토큰(`src/theme/colors.ts`)은 웹 `src/app/globals.css`와 이름·값을 1:1로 맞추며, `tests/mobile-theme-tokens.test.ts`로 자동 검증해요.
+- 색상 토큰(`src/theme/colors.ts`)은 웹 `src/app/globals.css`와 이름·값을 1:1로 맞추며, `tests/theme-tokens.test.mjs`로 자동 검증해요.
