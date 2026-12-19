@@ -1,5 +1,6 @@
-import { formatDateKo, formatMonthKo, monthKey, todayISO } from "@planny/core/date";
+import { formatDateKo, formatMonthKo, monthKey } from "@planny/core/date";
 import { formatWon } from "@planny/core/format";
+import { useAppData } from "@planny/store";
 import { Link } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,9 +8,9 @@ import { AppText } from "@/components/AppText";
 import { useAppTheme } from "@/theme/ThemeProvider";
 
 export default function HomeScreen() {
+  const { data, today, auth } = useAppData();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const today = todayISO();
   const currentMonth = formatMonthKo(monthKey(today));
 
   return (
@@ -29,29 +30,36 @@ export default function HomeScreen() {
       </View>
 
       <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-        <AppText weight="medium" size={13} tone="muted">
-          예상 남은 생활비 (공용 로직 연결 확인)
-        </AppText>
+        <View style={styles.cardHeader}>
+          <AppText weight="medium" size={13} tone="muted">
+            {data.userName}님의 한 달 생활비 예산
+          </AppText>
+          <View style={[styles.statusPill, { backgroundColor: colors["surface-2"] }]}>
+            <AppText size={11} tone={auth.authenticated ? "good" : "ink-2"}>
+              {auth.loading ? "확인 중" : auth.authenticated ? "동기화 중" : "기기 저장"}
+            </AppText>
+          </View>
+        </View>
         <AppText weight="bold" size={28} style={styles.amount}>
-          {formatWon(1_200_000)}
+          {formatWon(data.budget)}
         </AppText>
         <View style={styles.seriesRow}>
           <View style={[styles.pill, { backgroundColor: colors["surface-2"] }]}>
             <View style={[styles.dot, { backgroundColor: colors.primary }]} />
             <AppText size={12} tone="ink-2">
-              쓴 돈
+              지출 {data.transactions.length}건
             </AppText>
           </View>
           <View style={[styles.pill, { backgroundColor: colors["surface-2"] }]}>
             <View style={[styles.dot, { backgroundColor: colors["series-2"] }]} />
             <AppText size={12} tone="ink-2">
-              예정 일정
+              일정 {data.events.length}건
             </AppText>
           </View>
           <View style={[styles.pill, { backgroundColor: colors["surface-2"] }]}>
             <View style={[styles.dot, { backgroundColor: colors["series-3"] }]} />
             <AppText size={12} tone="ink-2">
-              남은 예산
+              SQLite 저장
             </AppText>
           </View>
         </View>
@@ -59,19 +67,34 @@ export default function HomeScreen() {
 
       <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
         <AppText weight="semibold" size={16}>
-          Planny 모바일 앱 뼈대가 준비됐어요
+          기기 저장소와 로그인이 연결됐어요
         </AppText>
         <AppText size={14} tone="ink-2" style={styles.body}>
-          Expo 58, Expo Router 하단 탭, Wanted Sans 글꼴, 웹 globals.css와 같은 다크·라이트 색상 토큰,
-          그리고 @planny/core 공용 로직 연결까지 확인된 상태예요.
+          로그인하지 않아도 일정·지출·예산이 SQLite에 저장되며, 로그인하면 액세스·리프레시 토큰은
+          expo-secure-store에 안전하게 보관돼요.
         </AppText>
-        <Link href="/events/preview" asChild>
-          <Pressable style={[styles.button, { backgroundColor: colors["primary-fill"] }]}>
-            <AppText weight="semibold" size={14} tone="on-primary">
-              일정 상세 화면 이동 확인
-            </AppText>
-          </Pressable>
-        </Link>
+        <View style={styles.buttonRow}>
+          <Link href="/auth" asChild>
+            <Pressable style={[styles.button, { backgroundColor: colors["primary-fill"] }]}>
+              <AppText weight="semibold" size={14} tone="on-primary">
+                {auth.authenticated ? "계정 전환" : "로그인 · 회원가입"}
+              </AppText>
+            </Pressable>
+          </Link>
+          <Link href="/events/preview" asChild>
+            <Pressable
+              style={[
+                styles.button,
+                styles.secondaryButton,
+                { backgroundColor: colors["surface-2"], borderColor: colors.line },
+              ]}
+            >
+              <AppText weight="semibold" size={14}>
+                일정 상세 확인
+              </AppText>
+            </Pressable>
+          </Link>
+        </View>
       </View>
     </ScrollView>
   );
@@ -91,9 +114,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
+  cardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
   badge: {
     paddingHorizontal: 10,
     paddingVertical: 5,
+    borderRadius: 999,
+  },
+  statusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: 999,
   },
   card: {
@@ -127,10 +161,18 @@ const styles = StyleSheet.create({
   body: {
     lineHeight: 21,
   },
-  button: {
+  buttonRow: {
+    flexDirection: "row",
+    gap: 10,
     marginTop: 6,
+  },
+  button: {
+    flex: 1,
     borderRadius: 12,
     paddingVertical: 12,
     alignItems: "center",
+  },
+  secondaryButton: {
+    borderWidth: 1,
   },
 });

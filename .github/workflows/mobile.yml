@@ -8,6 +8,7 @@ on:
     paths:
       - "apps/mobile/**"
       - "packages/core/**"
+      - "src/lib/store.tsx"
       - "src/app/globals.css"
       - ".github/workflows/mobile.yml"
   push:
@@ -15,6 +16,7 @@ on:
     paths:
       - "apps/mobile/**"
       - "packages/core/**"
+      - "src/lib/store.tsx"
       - "src/app/globals.css"
       - ".github/workflows/mobile.yml"
 

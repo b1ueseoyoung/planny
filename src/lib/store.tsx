@@ -410,8 +410,9 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     const timer = setTimeout(() => {
       refreshToday();
     }, delay);
-    if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
-      timer.unref();
+    const unref = (timer as unknown as { unref?: () => void } | null)?.unref;
+    if (typeof unref === "function") {
+      unref.call(timer);
     }
     return () => clearTimeout(timer);
   }, [today, getNow, refreshToday]);
