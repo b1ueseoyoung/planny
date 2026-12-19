@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "Planny",
+    "slug": "planny",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "planny",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.planny.app"
+    },
+    "android": {
+      "package": "com.planny.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#6C5CE7"
+      },
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#0b0b0c",
+          "dark": {
+            "backgroundColor": "#0b0b0c"
+          },
+          "light": {
+            "backgroundColor": "#f4f4f1"
+          }
+        }
+      ],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/WantedSans-Regular.ttf",
+            "./assets/fonts/WantedSans-Medium.ttf",
+            "./assets/fonts/WantedSans-SemiBold.ttf",
+            "./assets/fonts/WantedSans-Bold.ttf"
+          ]
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

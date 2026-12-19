@@ -16,6 +16,33 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
+  - package-ecosystem: npm
+    directory: /apps/mobile
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Seoul
+    labels: [chore, "B: 일정·AI"]
+    commit-message:
+      prefix: chore
+    ignore:
+      # Expo SDK 58과 함께 맞춰야 하는 패키지(React 19.3.0, TypeScript, RN, Expo 모듈)는
+      # Dependabot이 따로 올리지 않고 Expo SDK 업그레이드 때 npx expo install --fix로 함께 올린다
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "@expo/*"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "@types/react"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "typescript"
+      - dependency-name: "eslint-config-expo"
+    groups:
+      mobile-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
   - package-ecosystem: gradle
     directory: /server
     schedule:

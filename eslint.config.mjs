@@ -19,6 +19,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 모바일 앱은 자체 ESLint 설정(eslint-config-expo)으로 검사한다
+    "apps/**",
   ]),
 ]);
 

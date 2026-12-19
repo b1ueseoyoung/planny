@@ -1,0 +1,60 @@
+# Expo 모바일 앱(apps/mobile)이나 공용 로직(packages/core)이 바뀐 PR과 main 푸시에서
+# 모바일 타입 검사·린트·색상 토큰 일치 테스트를 자동 검증한다.
+# 액션은 커밋 SHA로 고정하고, 버전은 Dependabot이 올린다.
+name: 모바일 CI
+
+on:
+  pull_request:
+    paths:
+      - "apps/mobile/**"
+      - "packages/core/**"
+      - "src/app/globals.css"
+      - ".github/workflows/mobile.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "packages/core/**"
+      - "src/app/globals.css"
+      - ".github/workflows/mobile.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: 모바일 타입 · 린트 · 테스트
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: Expo 의존성 버전 확인
+        run: npx expo install --check
+
+      - name: 타입 검사
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: 색상 토큰 일치 테스트
+        run: npm test
