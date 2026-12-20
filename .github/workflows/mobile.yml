@@ -58,5 +58,8 @@ jobs:
       - name: ESLint
         run: npm run lint
 
-      - name: 색상 토큰 일치 테스트
+      - name: 단위 테스트
         run: npm test
+
+      - name: Metro 번들 확인 (iOS · Android)
+        run: npx expo export --platform ios --output-dir /tmp/expo-ios && npx expo export --platform android --output-dir /tmp/expo-android
