@@ -1,7 +1,7 @@
 import { formatWon } from "@planny/core/format";
 import { useAppData } from "@planny/store";
 import { Link, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
@@ -31,19 +31,16 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const [nameInput, setNameInput] = useState(data.userName);
-  const [budgetInput, setBudgetInput] = useState(String(data.budget));
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [budgetDraft, setBudgetDraft] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
   const [busyAction, setBusyAction] = useState<"logout" | "delete" | "retry" | null>(null);
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    setNameInput(data.userName);
-  }, [data.userName]);
-
-  useEffect(() => {
-    setBudgetInput(String(data.budget));
-  }, [data.budget]);
+  const nameInput = nameDraft ?? data.userName;
+  const budgetInput = budgetDraft ?? String(data.budget);
+  const setNameInput = (next: string) => setNameDraft(next);
+  const setBudgetInput = (next: string) => setBudgetDraft(next);
 
   const parsedBudget = Math.max(0, Math.round(Number(budgetInput.replace(/[^0-9]/g, "")) || 0));
 
@@ -55,8 +52,8 @@ export default function SettingsScreen() {
     if (parsedBudget !== data.budget) {
       setBudget(parsedBudget);
     }
-    setNameInput(cleanName);
-    setBudgetInput(String(parsedBudget));
+    setNameDraft(null);
+    setBudgetDraft(null);
     setProfileSaved(true);
   };
 

@@ -3,7 +3,7 @@
 import { CATEGORY_LABEL } from "@planny/core/categories";
 import { addDays, formatDateKo, isSupportedDate } from "@planny/core/date";
 import { CATEGORIES, type Category, type ISODate, type Transaction } from "@planny/core/types";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -36,8 +36,18 @@ export interface ExpenseEditorModalProps {
   onDelete?: (id: string) => void;
 }
 
-export function ExpenseEditorModal({
-  visible,
+export function ExpenseEditorModal(props: ExpenseEditorModalProps) {
+  const { visible, defaultDate, editing = null, onClose } = props;
+  const formKey = editing ? `edit-${editing.id}` : `new-${defaultDate}`;
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
+      {visible ? <ExpenseEditorForm key={formKey} {...props} /> : null}
+    </Modal>
+  );
+}
+
+function ExpenseEditorForm({
   defaultDate,
   defaultEventId,
   editing = null,
@@ -46,27 +56,11 @@ export function ExpenseEditorModal({
   onDelete,
 }: ExpenseEditorModalProps) {
   const { colors } = useAppTheme();
-  const [date, setDate] = useState<ISODate>(defaultDate);
-  const [merchant, setMerchant] = useState("");
-  const [amountText, setAmountText] = useState("");
-  const [category, setCategory] = useState<Category>("meal");
+  const [date, setDate] = useState<ISODate>(() => (editing ? editing.date : defaultDate));
+  const [merchant, setMerchant] = useState(() => (editing ? editing.merchant : ""));
+  const [amountText, setAmountText] = useState(() => (editing ? String(editing.amount) : ""));
+  const [category, setCategory] = useState<Category>(() => (editing ? editing.category : "meal"));
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!visible) return;
-    if (editing) {
-      setDate(editing.date);
-      setMerchant(editing.merchant);
-      setAmountText(String(editing.amount));
-      setCategory(editing.category);
-    } else {
-      setDate(defaultDate);
-      setMerchant("");
-      setAmountText("");
-      setCategory("meal");
-    }
-    setError(null);
-  }, [visible, editing, defaultDate]);
 
   const handleSave = () => {
     const cleanMerchant = merchant.trim();
@@ -94,22 +88,21 @@ export function ExpenseEditorModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={[styles.backdrop, { backgroundColor: "rgba(0, 0, 0, 0.6)" }]}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-          <View style={styles.header}>
-            <AppText weight="bold" size={18}>
-              {editing ? "지출 수정" : "지출 기록 추가"}
+    <KeyboardAvoidingView
+      style={[styles.backdrop, { backgroundColor: "rgba(0, 0, 0, 0.6)" }]}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+        <View style={styles.header}>
+          <AppText weight="bold" size={18}>
+            {editing ? "지출 수정" : "지출 기록 추가"}
+          </AppText>
+          <Pressable onPress={onClose} hitSlop={8}>
+            <AppText weight="medium" size={14} tone="muted">
+              닫기
             </AppText>
-            <Pressable onPress={onClose} hitSlop={8}>
-              <AppText weight="medium" size={14} tone="muted">
-                닫기
-              </AppText>
-            </Pressable>
-          </View>
+          </Pressable>
+        </View>
 
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
             <View style={styles.field}>
@@ -248,7 +241,6 @@ export function ExpenseEditorModal({
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
-    </Modal>
   );
 }
 

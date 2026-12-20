@@ -17,7 +17,7 @@ import {
 } from "@planny/core/types";
 import { useAppData } from "@planny/store";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -51,19 +51,20 @@ export default function AddEventScreen() {
   const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
 
   const [text, setText] = useState("");
-  const [defaultDate, setDefaultDate] = useState<ISODate>(() =>
-    isSupportedDate(dateParam) ? dateParam : today,
-  );
+  const [pickedDate, setPickedDate] = useState<ISODate | null>(null);
+  const [lastDateParam, setLastDateParam] = useState(dateParam);
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState<PredictResponse | null>(null);
   const [draft, setDraft] = useState<EventPrediction | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (isSupportedDate(dateParam)) {
-      setDefaultDate(dateParam);
-    }
-  }, [dateParam]);
+  if (dateParam !== lastDateParam) {
+    setLastDateParam(dateParam);
+    setPickedDate(null);
+  }
+
+  const defaultDate: ISODate = pickedDate ?? (isSupportedDate(dateParam) ? dateParam : today);
+  const setDefaultDate = (next: ISODate) => setPickedDate(next);
 
   const impactMonth = draft && isSupportedDate(draft.startDate) ? monthKey(draft.startDate) : monthKey(today);
 
