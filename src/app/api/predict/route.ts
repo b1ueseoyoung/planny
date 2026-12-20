@@ -1,9 +1,25 @@
 // POST /api/predict — 일정 문장을 받아 예상 지출을 돌려준다.
 import { predictEvent } from "@/lib/predict";
 import { aiAllowanceFor } from "@/lib/api/rate-limit";
+import { verifyAiRequestAuth } from "@/lib/api/verify-access-token";
 import { MAX_BODY_BYTES, parsePredictRequest } from "@/lib/predict/request";
 
 export async function POST(request: Request) {
+  const auth = await verifyAiRequestAuth(request);
+  if (auth.status === "unauthenticated") {
+    const code = auth.hasBearerHeader || auth.reason === "invalid" ? "INVALID_TOKEN" : "UNAUTHORIZED";
+    return Response.json(
+      {
+        code,
+        error:
+          code === "INVALID_TOKEN"
+            ? "토큰이 만료됐거나 올바르지 않아요. 다시 시도해 주세요."
+            : "로그인한 사용자만 AI 예측을 쓸 수 있어요.",
+      },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   // 너무 큰 본문은 읽기 전에 거른다 (Content-Length가 없거나 거짓이면 아래에서 한 번 더 본다)
   const declared = Number(request.headers.get("content-length"));
   if (declared > MAX_BODY_BYTES) {
