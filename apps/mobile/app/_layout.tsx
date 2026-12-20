@@ -1,9 +1,11 @@
+import { AppDataStoreProvider } from "@planny/store";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { getMobilePlatform } from "@/platform/mobile-platform";
 import { AppThemeProvider, useAppTheme } from "@/theme/ThemeProvider";
 import { FONT_ASSETS, FONTS } from "@/theme/typography";
 
@@ -26,6 +28,14 @@ function RootNavigator() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
+          name="auth"
+          options={{
+            title: "로그인 · 회원가입",
+            headerBackTitle: "닫기",
+            presentation: "modal",
+          }}
+        />
+        <Stack.Screen
           name="events/[id]"
           options={{
             title: "일정 상세",
@@ -39,6 +49,7 @@ function RootNavigator() {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(FONT_ASSETS);
+  const platform = useMemo(() => getMobilePlatform(), []);
 
   useEffect(() => {
     if (fontsLoaded || fontError) {
@@ -53,7 +64,9 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AppThemeProvider>
-        <RootNavigator />
+        <AppDataStoreProvider platform={platform}>
+          <RootNavigator />
+        </AppDataStoreProvider>
       </AppThemeProvider>
     </SafeAreaProvider>
   );

@@ -10,7 +10,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --import tsx --test tests/*.test.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -18,10 +18,13 @@
     "@react-navigation/native": "^7.1.33",
     "expo": "~58.1.4",
     "expo-constants": "~58.0.16",
+    "expo-crypto": "~58.0.9",
     "expo-font": "~58.0.12",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.1.1",
+    "expo-secure-store": "~58.0.4",
     "expo-splash-screen": "~58.0.15",
+    "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
     "react": "19.3.0",
@@ -35,6 +38,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.39.2",
     "eslint-config-expo": "~58.0.4",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3"
   }
 }
