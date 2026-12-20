@@ -16,13 +16,15 @@ npx expo start
 
 ## 환경 변수 (선택)
 
-로그인과 서버 동기화를 켜려면 `apps/mobile/.env.local`에 Spring Boot API 주소를 넣어요:
+로그인·동기화와 AI 예측을 켜려면 `apps/mobile/.env.local`에 서버 주소를 넣어요:
 
 ```bash
 EXPO_PUBLIC_API_URL=http://<PC-로컬-IP>:8080
+EXPO_PUBLIC_AI_URL=http://<PC-로컬-IP>:3000
 ```
 
-- 설정하지 않아도 앱은 기기 전용 모드(SQLite)로 정상 동작해요.
+- 설정하지 않아도 앱은 기기 전용 모드(SQLite + 기기 내 규칙 기반 예측)로 정상 동작해요.
+- 로그인한 사용자만 `EXPO_PUBLIC_AI_URL/api/predict`에 Bearer 토큰으로 AI 예측을 요청하고, 비로그인 사용자는 기기 안에서 규칙 기반으로 예측해요.
 - 액세스·리프레시 토큰은 `expo-secure-store`(iOS Keychain / Android Keystore)에만 저장하고, 일정·지출·예산·오프라인 동기화 큐·테마는 `expo-sqlite`(`planny.db`)에 저장해요.
 - 로그아웃하면 기기의 토큰과 계정 데이터가 모두 초기화돼요.
 

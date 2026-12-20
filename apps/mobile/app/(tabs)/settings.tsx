@@ -1,11 +1,13 @@
+import { formatWon } from "@planny/core/format";
 import { useAppData } from "@planny/store";
-import { Link } from "expo-router";
-import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Link, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import type { ThemePreference } from "@/theme/colors";
+import { FONTS } from "@/theme/typography";
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: "dark", label: "다크" },
@@ -13,12 +15,50 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: "system", label: "시스템" },
 ];
 
+const BUDGET_PRESETS = [800_000, 1_200_000, 1_500_000, 2_000_000] as const;
+
 export default function SettingsScreen() {
-  const { auth } = useAppData();
+  const {
+    data,
+    auth,
+    setUserName,
+    setBudget,
+    reopenOnboarding,
+    resetToMock,
+    startFresh,
+  } = useAppData();
   const { preference, resolvedTheme, colors, setPreference } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+
+  const [nameInput, setNameInput] = useState(data.userName);
+  const [budgetInput, setBudgetInput] = useState(String(data.budget));
+  const [profileSaved, setProfileSaved] = useState(false);
   const [busyAction, setBusyAction] = useState<"logout" | "delete" | "retry" | null>(null);
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNameInput(data.userName);
+  }, [data.userName]);
+
+  useEffect(() => {
+    setBudgetInput(String(data.budget));
+  }, [data.budget]);
+
+  const parsedBudget = Math.max(0, Math.round(Number(budgetInput.replace(/[^0-9]/g, "")) || 0));
+
+  const handleSaveProfile = () => {
+    const cleanName = nameInput.trim().slice(0, 20) || "나";
+    if (cleanName !== data.userName) {
+      setUserName(cleanName);
+    }
+    if (parsedBudget !== data.budget) {
+      setBudget(parsedBudget);
+    }
+    setNameInput(cleanName);
+    setBudgetInput(String(parsedBudget));
+    setProfileSaved(true);
+  };
 
   const handleLogout = async () => {
     setBusyAction("logout");
@@ -65,25 +105,149 @@ export default function SettingsScreen() {
     }
   };
 
-  const swatches: { name: string; color: string }[] = [
-    { name: "primary", color: colors.primary },
-    { name: "series-2", color: colors["series-2"] },
-    { name: "series-3", color: colors["series-3"] },
-    { name: "ai", color: colors.ai },
-    { name: "good", color: colors.good },
-    { name: "warning", color: colors.warning },
-    { name: "critical", color: colors.critical },
-  ];
+  const handleResetToMock = () => {
+    Alert.alert("샘플 데이터로 채우기", "지금 기록을 샘플 데이터로 바꿀까요?", [
+      { text: "취소", style: "cancel" },
+      { text: "바꾸기", onPress: () => resetToMock() },
+    ]);
+  };
+
+  const handleStartFresh = () => {
+    Alert.alert("빈 상태로 새로 시작", "현재 일정과 지출 기록을 모두 비울까요?", [
+      { text: "취소", style: "cancel" },
+      { text: "비우기", style: "destructive", onPress: () => startFresh() },
+    ]);
+  };
 
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.page }]}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 14 }]}
+      keyboardShouldPersistTaps="handled"
     >
       <AppText weight="bold" size={24}>
         설정
       </AppText>
 
+      {/* 프로필 및 한 달 예산 */}
+      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+        <AppText weight="semibold" size={16}>
+          프로필 · 한 달 예산
+        </AppText>
+
+        <View style={styles.field}>
+          <AppText weight="medium" size={13} tone="ink-2">
+            이름
+          </AppText>
+          <TextInput
+            value={nameInput}
+            onChangeText={(v) => {
+              setProfileSaved(false);
+              setNameInput(v);
+            }}
+            maxLength={20}
+            placeholder="나"
+            placeholderTextColor={colors.muted}
+            style={[
+              styles.input,
+              { backgroundColor: colors["surface-2"], borderColor: colors.line, color: colors.ink },
+            ]}
+          />
+        </View>
+
+        <View style={styles.field}>
+          <AppText weight="medium" size={13} tone="ink-2">
+            한 달 생활비 예산 ({formatWon(parsedBudget)})
+          </AppText>
+          <TextInput
+            value={budgetInput}
+            onChangeText={(v) => {
+              setProfileSaved(false);
+              setBudgetInput(v.replace(/[^0-9]/g, ""));
+            }}
+            keyboardType="number-pad"
+            placeholder="1200000"
+            placeholderTextColor={colors.muted}
+            style={[
+              styles.input,
+              { backgroundColor: colors["surface-2"], borderColor: colors.line, color: colors.ink },
+            ]}
+          />
+          <View style={styles.presetRow}>
+            {BUDGET_PRESETS.map((amount) => (
+              <Pressable
+                key={amount}
+                onPress={() => {
+                  setProfileSaved(false);
+                  setBudgetInput(String(amount));
+                }}
+                style={[
+                  styles.presetChip,
+                  {
+                    backgroundColor:
+                      parsedBudget === amount ? colors["primary-soft"] : colors["surface-2"],
+                  },
+                ]}
+              >
+                <AppText
+                  weight="medium"
+                  size={12}
+                  tone={parsedBudget === amount ? "primary" : "ink-2"}
+                >
+                  {amount / 10_000}만원
+                </AppText>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        {profileSaved && (
+          <AppText size={13} tone="good">
+            이름과 예산을 저장했어요.
+          </AppText>
+        )}
+
+        <Pressable
+          onPress={handleSaveProfile}
+          style={[styles.primaryButton, { backgroundColor: colors["primary-fill"] }]}
+        >
+          <AppText weight="semibold" size={14} tone="on-primary">
+            이름 · 예산 저장
+          </AppText>
+        </Pressable>
+      </View>
+
+      {/* 화면 테마 */}
+      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+        <AppText weight="semibold" size={16}>
+          화면 테마
+        </AppText>
+        <AppText size={13} tone="muted">
+          현재 적용된 테마: {resolvedTheme === "dark" ? "다크" : "라이트"}
+        </AppText>
+        <View style={[styles.segment, { backgroundColor: colors["surface-2"] }]}>
+          {THEME_OPTIONS.map((option) => {
+            const active = preference === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                onPress={() => setPreference(option.value)}
+                style={[styles.segmentItem, active && { backgroundColor: colors["primary-fill"] }]}
+              >
+                <AppText
+                  weight={active ? "semibold" : "medium"}
+                  size={14}
+                  tone={active ? "on-primary" : "ink-2"}
+                >
+                  {option.label}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* 계정 및 동기화 */}
       <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
         <AppText weight="semibold" size={16}>
           계정 및 동기화
@@ -97,7 +261,7 @@ export default function SettingsScreen() {
           <>
             <View style={styles.accountInfo}>
               <AppText weight="semibold" size={15}>
-                {auth.user?.userName ?? "Planny 사용자"}
+                {auth.user?.userName ?? data.userName}
               </AppText>
               <AppText size={13} tone="muted">
                 {auth.user?.email ?? "로그인됨"}
@@ -146,7 +310,7 @@ export default function SettingsScreen() {
           <>
             <AppText size={13} tone="ink-2" style={styles.body}>
               {auth.serverConfigured
-                ? "로그인하면 여러 기기에서 일정과 지출을 동기화할 수 있어요. 로그인하지 않아도 이 기기(SQLite)에 저장돼요."
+                ? "로그인하면 여러 기기 동기화와 AI 예측을 쓸 수 있어요. 로그인하지 않아도 이 기기(SQLite)에 저장돼요."
                 : "지금은 기기 전용 모드예요. 모든 기록이 이 기기(SQLite)에 저장돼요. EXPO_PUBLIC_API_URL을 설정하면 로그인과 서버 동기화가 켜져요."}
             </AppText>
             <Link href="/auth" asChild>
@@ -166,62 +330,41 @@ export default function SettingsScreen() {
         )}
       </View>
 
+      {/* 데이터 및 처음 안내 */}
       <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
         <AppText weight="semibold" size={16}>
-          화면 테마
+          데이터 관리
         </AppText>
-        <AppText size={13} tone="muted">
-          현재 적용된 테마: {resolvedTheme === "dark" ? "다크" : "라이트"}
-        </AppText>
-        <View style={[styles.segment, { backgroundColor: colors["surface-2"] }]}>
-          {THEME_OPTIONS.map((option) => {
-            const active = preference === option.value;
-            return (
-              <Pressable
-                key={option.value}
-                onPress={() => setPreference(option.value)}
-                style={[styles.segmentItem, active && { backgroundColor: colors["primary-fill"] }]}
-              >
-                <AppText
-                  weight={active ? "semibold" : "medium"}
-                  size={14}
-                  tone={active ? "on-primary" : "ink-2"}
-                >
-                  {option.label}
-                </AppText>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-        <AppText weight="semibold" size={16}>
-          색상 토큰 · 글꼴 확인
-        </AppText>
-        <View style={styles.swatchRow}>
-          {swatches.map((swatch) => (
-            <View key={swatch.name} style={styles.swatchItem}>
-              <View style={[styles.swatchDot, { backgroundColor: swatch.color }]} />
-              <AppText size={11} tone="muted">
-                {swatch.name}
+        <View style={styles.dataButtons}>
+          <Pressable
+            onPress={() => {
+              reopenOnboarding();
+              router.replace("/(tabs)");
+            }}
+            style={[styles.outlineButton, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
+          >
+            <AppText weight="medium" size={14}>
+              처음 안내 다시 보기
+            </AppText>
+          </Pressable>
+          <View style={styles.actionRow}>
+            <Pressable
+              onPress={handleResetToMock}
+              style={[styles.secondaryButton, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
+            >
+              <AppText weight="medium" size={13} tone="ink-2">
+                샘플 데이터
               </AppText>
-            </View>
-          ))}
-        </View>
-        <View style={styles.fontSample}>
-          <AppText weight="regular" size={14} tone="ink-2">
-            Wanted Sans Regular · 이번 달 생활비 1,200,000원
-          </AppText>
-          <AppText weight="medium" size={14} tone="ink-2">
-            Wanted Sans Medium · 이번 달 생활비 1,200,000원
-          </AppText>
-          <AppText weight="semibold" size={14}>
-            Wanted Sans SemiBold · 이번 달 생활비 1,200,000원
-          </AppText>
-          <AppText weight="bold" size={14}>
-            Wanted Sans Bold · 이번 달 생활비 1,200,000원
-          </AppText>
+            </Pressable>
+            <Pressable
+              onPress={handleStartFresh}
+              style={[styles.secondaryButton, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
+            >
+              <AppText weight="medium" size={13} tone="critical">
+                기록 비우기
+              </AppText>
+            </Pressable>
+          </View>
         </View>
       </View>
     </ScrollView>
@@ -233,15 +376,37 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    paddingHorizontal: 20,
-    paddingBottom: 32,
-    gap: 16,
+    paddingHorizontal: 18,
+    paddingBottom: 36,
+    gap: 14,
   },
   card: {
     borderRadius: 18,
     borderWidth: 1,
-    padding: 18,
+    padding: 16,
     gap: 12,
+  },
+  field: {
+    gap: 6,
+  },
+  input: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontFamily: FONTS.regular,
+    fontSize: 15,
+  },
+  presetRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: 2,
+  },
+  presetChip: {
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
   },
   accountInfo: {
     gap: 2,
@@ -273,6 +438,15 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     alignItems: "center",
   },
+  outlineButton: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 11,
+    alignItems: "center",
+  },
+  dataButtons: {
+    gap: 8,
+  },
   body: {
     lineHeight: 20,
   },
@@ -287,24 +461,5 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     paddingVertical: 10,
     alignItems: "center",
-  },
-  swatchRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-  swatchItem: {
-    alignItems: "center",
-    gap: 4,
-    minWidth: 52,
-  },
-  swatchDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-  },
-  fontSample: {
-    gap: 6,
-    marginTop: 4,
   },
 });
