@@ -5,13 +5,20 @@
 // - 포그라운드 복귀 감지: AppState ("active")
 
 import type { AppPlatform } from "@planny/core/platform";
+import type { PredictRequest, PredictResponse } from "@planny/core/types";
 import * as Crypto from "expo-crypto";
 import { Alert, AppState } from "react-native";
 import { createMobileApi, normalizeApiBaseUrl } from "../api/mobile-api";
+import { createMobilePredictor } from "../api/predict-event";
+import { createSingleFlightRefresher, type SingleFlightRefresher } from "../auth/token-refresher";
 import { getMobileStorage, mobileTokenStore } from "../storage/expo-stores";
 
 export function getConfiguredApiUrl(): string | null {
   return normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_URL);
+}
+
+export function getConfiguredAiUrl(): string | null {
+  return normalizeApiBaseUrl(process.env.EXPO_PUBLIC_AI_URL);
 }
 
 function confirmAsync(message: string): Promise<boolean> {
@@ -28,7 +35,19 @@ function confirmAsync(message: string): Promise<boolean> {
   });
 }
 
+let cachedRefresher: SingleFlightRefresher | null | undefined;
 let cachedPlatform: AppPlatform | null = null;
+let cachedPredictor: ((req: PredictRequest, authenticated: boolean) => Promise<PredictResponse>) | null = null;
+
+function getSharedRefresher(): SingleFlightRefresher | null {
+  if (cachedRefresher === undefined) {
+    const apiUrl = getConfiguredApiUrl();
+    cachedRefresher = apiUrl
+      ? createSingleFlightRefresher({ baseUrl: apiUrl, tokenStore: mobileTokenStore })
+      : null;
+  }
+  return cachedRefresher;
+}
 
 export function getMobilePlatform(): AppPlatform {
   if (!cachedPlatform) {
@@ -37,6 +56,7 @@ export function getMobilePlatform(): AppPlatform {
       api: createMobileApi({
         baseUrl: getConfiguredApiUrl(),
         tokenStore: mobileTokenStore,
+        refresher: getSharedRefresher(),
       }),
       confirm: confirmAsync,
       randomUUID: () => Crypto.randomUUID(),
@@ -54,4 +74,16 @@ export function getMobilePlatform(): AppPlatform {
     };
   }
   return cachedPlatform;
+}
+
+/** 로그인 시 Bearer 인증 AI 예측, 비로그인·미설정 시 기기 내 규칙 기반 예측 */
+export function predictMobileEvent(req: PredictRequest, authenticated: boolean): Promise<PredictResponse> {
+  if (!cachedPredictor) {
+    cachedPredictor = createMobilePredictor({
+      aiBaseUrl: getConfiguredAiUrl(),
+      tokenStore: mobileTokenStore,
+      refresher: getSharedRefresher(),
+    });
+  }
+  return cachedPredictor(req, authenticated);
 }

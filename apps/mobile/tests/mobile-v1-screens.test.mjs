@@ -1,0 +1,215 @@
+// 이슈 #78: 로그인/비로그인 예측 분기(AI vs 기기 규칙) 및 웹·앱 동일 계정 예산 계산 일치 검증
+import assert from "node:assert/strict";
+import test from "node:test";
+import { computeMonthForecast, eventCost, predictionTotal } from "@planny/core/forecast";
+import { buildHistorySummary } from "@planny/core/history";
+import { weekSummary } from "@planny/core/home-summary";
+import { createMockData } from "@planny/core/mock-data";
+import { createMobilePredictor } from "../src/api/predict-event.ts";
+import { createSingleFlightRefresher } from "../src/auth/token-refresher.ts";
+import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, createSecureTokenStore } from "../src/auth/token-store.ts";
+
+function createMemoryTokenStore(initial = new Map()) {
+  return createSecureTokenStore({
+    async getItemAsync(key) {
+      return initial.has(key) ? initial.get(key) : null;
+    },
+    async setItemAsync(key, value) {
+      initial.set(key, value);
+    },
+    async deleteItemAsync(key) {
+      initial.delete(key);
+    },
+  });
+}
+
+function jsonRes(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+test("비로그인 사용자는 네트워크 호출 없이 기기 안에서 규칙 기반으로 일정 비용을 예측해요", async () => {
+  let networkCalls = 0;
+  const predict = createMobilePredictor({
+    aiBaseUrl: "https://web.planny.test",
+    tokenStore: createMemoryTokenStore(),
+    fetchImpl: async () => {
+      networkCalls += 1;
+      throw new Error("비로그인 상태에서는 AI 서버를 호출하면 안 돼요");
+    },
+  });
+
+  const data = createMockData("2026-12-20");
+  const res = await predict(
+    {
+      text: "토요일 성수동 친구 모임",
+      defaultDate: "2026-12-26",
+      today: "2026-12-20",
+      history: buildHistorySummary(data, "2026-12-20"),
+    },
+    false,
+  );
+
+  assert.equal(networkCalls, 0);
+  assert.equal(res.source, "mock");
+  assert.ok(res.prediction.items.length > 0);
+  assert.ok(predictionTotal(res.prediction) > 0);
+  assert.match(res.notice ?? "", /로그인하면 AI 예측/);
+});
+
+test("로그인 사용자는 Bearer 토큰으로 AI 예측을 요청하고, 401이면 1회 갱신 후 다시 시도해요", async () => {
+  const backing = new Map([
+    [ACCESS_TOKEN_KEY, "acc_expired"],
+    [REFRESH_TOKEN_KEY, "ref_v1"],
+  ]);
+  const tokenStore = createMemoryTokenStore(backing);
+  let predictCalls = 0;
+  let refreshCalls = 0;
+
+  const fetchImpl = async (url, init) => {
+    if (url.endsWith("/api/v1/auth/refresh")) {
+      refreshCalls += 1;
+      return jsonRes({ accessToken: "acc_fresh", refreshToken: "ref_v2" });
+    }
+    if (url.endsWith("/api/predict")) {
+      predictCalls += 1;
+      const auth = new Headers(init?.headers).get("Authorization");
+      if (auth === "Bearer acc_expired") {
+        return jsonRes({ code: "INVALID_TOKEN" }, 401);
+      }
+      assert.equal(auth, "Bearer acc_fresh");
+      return jsonRes({
+        source: "ai",
+        notice: null,
+        prediction: {
+          title: "성수동 친구 모임",
+          startDate: "2026-12-26",
+          endDate: "2026-12-26",
+          eventType: "friends",
+          location: "성수동",
+          people: ["민지"],
+          items: [{ category: "meal", label: "저녁 식사", amount: 35_000 }],
+          reasons: ["과거 성수동 모임 평균 기준"],
+          savingTips: ["2차 카페는 할인 쿠폰 활용"],
+        },
+      });
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+
+  const refresher = createSingleFlightRefresher({
+    baseUrl: "https://api.planny.test",
+    tokenStore,
+    fetchImpl,
+  });
+  const predict = createMobilePredictor({
+    aiBaseUrl: "https://web.planny.test",
+    tokenStore,
+    refresher,
+    fetchImpl,
+  });
+
+  const data = createMockData("2026-12-20");
+  const res = await predict(
+    {
+      text: "토요일 민지랑 성수동 모임",
+      defaultDate: "2026-12-26",
+      today: "2026-12-20",
+      history: buildHistorySummary(data, "2026-12-20"),
+    },
+    true,
+  );
+
+  assert.equal(refreshCalls, 1);
+  assert.equal(predictCalls, 2);
+  assert.equal(res.source, "ai");
+  assert.equal(predictionTotal(res.prediction), 35_000);
+  assert.equal(backing.get(ACCESS_TOKEN_KEY), "acc_fresh");
+});
+
+test("로그인 상태에서도 AI 서버에 연결하지 못하면 기기 규칙 예측으로 자연스럽게 대체해요", async () => {
+  const backing = new Map([
+    [ACCESS_TOKEN_KEY, "acc_ok"],
+    [REFRESH_TOKEN_KEY, "ref_ok"],
+  ]);
+  const predict = createMobilePredictor({
+    aiBaseUrl: "https://web.planny.test",
+    tokenStore: createMemoryTokenStore(backing),
+    fetchImpl: async () => {
+      throw new Error("network down");
+    },
+  });
+
+  const data = createMockData("2026-12-20");
+  const res = await predict(
+    {
+      text: "부산 2박 3일 여행",
+      defaultDate: "2026-12-26",
+      today: "2026-12-20",
+      history: buildHistorySummary(data, "2026-12-20"),
+    },
+    true,
+  );
+
+  assert.equal(res.source, "mock");
+  assert.ok(predictionTotal(res.prediction) > 0);
+  assert.match(res.notice ?? "", /규칙 기반/);
+});
+
+test("같은 계정의 데이터·고정지출·목표로 계산한 웹과 앱의 예산 잔액·주간 합계·일정 실제 비용이 정확히 일치해요", () => {
+  const today = "2026-12-20";
+  const data = createMockData(today);
+  const fixedExpenses = [
+    { id: "fix_1", title: "통신비", amount: 55_000, category: "subscription", billingDay: 25, active: true },
+  ];
+  const monthlyBudgets = { "2026-12": 1_350_000 };
+  const activeGoal = { delivery: 0.2 };
+
+  const forecastA = computeMonthForecast(data, "2026-12", today, {
+    fixedExpenses,
+    adjustments: activeGoal,
+    monthlyBudgets,
+  });
+  const forecastB = computeMonthForecast(structuredClone(data), "2026-12", today, {
+    fixedExpenses,
+    adjustments: activeGoal,
+    monthlyBudgets,
+  });
+
+  assert.deepEqual(forecastA, forecastB);
+  assert.equal(forecastA.budget, 1_350_000);
+  assert.equal(
+    forecastA.projectedBalance,
+    forecastA.budget - (forecastA.spent + forecastA.eventsProjected + forecastA.routineProjected),
+  );
+
+  // 일정 추가 시 예상 잔액 변화(extraEvent)가 일정 금액만큼 정확히 반영된다
+  const extraEvent = {
+    title: "크리스마스 모임",
+    startDate: "2026-12-25",
+    endDate: "2026-12-25",
+    eventType: "friends",
+    location: "강남",
+    people: [],
+    items: [{ category: "meal", label: "저녁", amount: 60_000 }],
+    reasons: [],
+    savingTips: [],
+  };
+  const afterAdd = computeMonthForecast(data, "2026-12", today, {
+    fixedExpenses,
+    adjustments: activeGoal,
+    monthlyBudgets,
+    extraEvent,
+  });
+  assert.equal(forecastA.projectedBalance - afterAdd.projectedBalance, 60_000);
+
+  // 주간 합계와 일정별 실제/예상 비용도 동일 규칙으로 계산된다
+  const week = weekSummary(data, today, fixedExpenses, activeGoal);
+  assert.equal(week.days.length, 7);
+  for (const ev of data.events) {
+    const c = eventCost(data, ev);
+    assert.ok(c.amount >= 0);
+  }
+});

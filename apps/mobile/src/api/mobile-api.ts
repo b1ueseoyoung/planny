@@ -9,6 +9,7 @@ import {
   createSingleFlightRefresher,
   isAuthTokenResponse,
   type FetchLike,
+  type SingleFlightRefresher,
 } from "../auth/token-refresher";
 import type { AuthTokens, SecureTokenStore } from "../auth/token-store";
 
@@ -17,6 +18,8 @@ export interface MobileApiOptions {
   baseUrl: string | null | undefined;
   tokenStore: SecureTokenStore;
   fetchImpl?: FetchLike;
+  /** AI 예측 클라이언트와 갱신 잠금을 공유할 때 주입한다 */
+  refresher?: SingleFlightRefresher | null;
 }
 
 export function normalizeApiBaseUrl(raw: string | null | undefined): string | null {
@@ -53,7 +56,12 @@ export function createMobileApi(options: MobileApiOptions): PlannyApi {
   const baseUrl = normalizeApiBaseUrl(options.baseUrl);
   const { tokenStore } = options;
   const doFetch: FetchLike = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
-  const refresher = baseUrl ? createSingleFlightRefresher({ baseUrl, tokenStore, fetchImpl: doFetch }) : null;
+  const refresher =
+    options.refresher !== undefined
+      ? options.refresher
+      : baseUrl
+        ? createSingleFlightRefresher({ baseUrl, tokenStore, fetchImpl: doFetch })
+        : null;
 
   function withBearer(init: RequestInit, accessToken: string): RequestInit {
     const headers = new Headers(init.headers);
