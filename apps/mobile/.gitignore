@@ -6,15 +6,22 @@ web-build/
 expo-env.d.ts
 *.tsbuildinfo
 
-# Native builds
+# Native builds & signing credentials (서명 키는 절대 저장소에 올리지 않는다)
 ios/
 android/
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
 *.mobileprovision
+google-service-account*.json
+service-account*.json
+
+# Local env files
+.env*
+!.env.example
 
 # macOS / logs
 .DS_Store
