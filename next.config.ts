@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 import { buildSecurityHeaders } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
+  // 컨테이너 배포 시 필요한 런타임 파일만 .next/standalone에 묶어 이미지 크기를 줄인다
+  output: "standalone",
   async headers() {
     return [{ source: "/:path*", headers: buildSecurityHeaders(process.env.NODE_ENV !== "production") }];
   },

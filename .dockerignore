@@ -1,0 +1,27 @@
+# Next.js 프로덕션 컨테이너 빌드 시 불필요하거나 민감한 파일은 컨텍스트에서 제외한다
+.git
+.github
+.claude
+.next
+out
+node_modules
+coverage
+server
+apps
+deploy
+tests
+evals
+.env*
+!.env.example
+*.pem
+*.p8
+*.p12
+*.jks
+*.keystore
+*.log
+*.tsbuildinfo
+.DS_Store
+README.md
+CONTRIBUTING.md
+AGENTS.md
+CLAUDE.md
