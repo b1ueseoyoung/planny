@@ -17,9 +17,9 @@ function pair(n: number): TokenPair {
 
 /** 호출을 세고 응답을 정해 주는 가짜 fetch */
 function fakeFetch(respond: (url: string, call: number) => Response | Promise<Response>) {
-  const calls: { url: string; body: unknown }[] = [];
+  const calls: { url: string; body: unknown; headers: Headers }[] = [];
   const fetchImpl = async (url: string, init?: RequestInit) => {
-    calls.push({ url, body: JSON.parse(String(init?.body ?? "null")) });
+    calls.push({ url, body: JSON.parse(String(init?.body ?? "null")), headers: new Headers(init?.headers) });
     return respond(url, calls.length);
   };
   return { fetchImpl, calls };
@@ -37,6 +37,15 @@ test("같은 리프레시 토큰으로 동시에 두 번 갱신해도 서버 호
   assert.equal(calls.length, 1);
   assert.equal(a.kind, "ok");
   assert.deepEqual(a, b);
+  refresher.invalidate("old");
+});
+
+test("갱신할 때 받은 사용자 주소 헤더를 서버에 그대로 넘겨요", async () => {
+  const { fetchImpl, calls } = fakeFetch(() => Response.json(pair(1)));
+  const refresher = createTokenRefresher({ fetchImpl });
+  await refresher.refresh(BASE, "old", { "X-Forwarded-For": "203.0.113.7" });
+  assert.equal(calls[0].headers.get("x-forwarded-for"), "203.0.113.7");
+  assert.equal(calls[0].headers.get("content-type"), "application/json");
   refresher.invalidate("old");
 });
 

@@ -3,6 +3,7 @@
 // - 웹 브라우저: httpOnly 쿠키(planny_access_token, 만료 시 planny_refresh_token으로 1회 갱신)
 // 외부 라이브러리 없이 Node 내장 crypto로 /.well-known/jwks.json 공개 키를 검증한다.
 import { createPublicKey, verify, type JsonWebKey, type KeyObject } from "node:crypto";
+import { forwardedClientIpHeaders } from "@/lib/api/rate-limit";
 import { getServerBaseUrl, readAuthCookies, setAuthCookies } from "@/lib/server-bff";
 import { tokenRefresher } from "@/lib/bff/token-refresh";
 
@@ -210,7 +211,7 @@ export async function verifyAiRequestAuth(request: Request): Promise<AccessToken
   }
 
   if (refreshToken) {
-    const refreshed = await tokenRefresher.refresh(baseUrl, refreshToken);
+    const refreshed = await tokenRefresher.refresh(baseUrl, refreshToken, forwardedClientIpHeaders(request));
     if (refreshed.kind === "ok") {
       await setAuthCookies(refreshed.tokens).catch(() => undefined);
       const userId = await verifier.verifyToken(refreshed.tokens.accessToken);
