@@ -38,7 +38,7 @@
   "devDependencies": {
     "@types/matter-js": "^0.20.2",
     "@types/react": "~19.3.0",
-    "eslint": "^9.39.2",
+    "eslint": "^10.17.0",
     "eslint-config-expo": "~58.0.4",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3"
