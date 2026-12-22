@@ -2,9 +2,10 @@ import { formatWon } from "@planny/core/format";
 import { useAppData } from "@planny/store";
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Alert, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
+import { FormScreen } from "@/components/FormScreen";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import type { ThemePreference } from "@/theme/colors";
 import { FONTS } from "@/theme/typography";
@@ -117,11 +118,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.page }]}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 14 }]}
-      keyboardShouldPersistTaps="handled"
-    >
+    <FormScreen contentContainerStyle={[styles.content, { paddingTop: insets.top + 14 }]}>
       <AppText weight="bold" size={24}>
         설정
       </AppText>
@@ -366,14 +363,11 @@ export default function SettingsScreen() {
           </View>
         </View>
       </View>
-    </ScrollView>
+    </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
   content: {
     paddingHorizontal: 18,
     paddingBottom: 36,
