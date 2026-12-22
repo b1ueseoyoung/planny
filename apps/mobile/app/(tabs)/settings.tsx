@@ -311,7 +311,9 @@ export default function SettingsScreen() {
                 : "지금은 기기 전용 모드예요. 모든 기록이 이 기기(SQLite)에 저장돼요. EXPO_PUBLIC_API_URL을 설정하면 로그인과 서버 동기화가 켜져요."}
             </AppText>
             <Link href="/auth" asChild>
-              <Pressable style={[styles.primaryButton, { backgroundColor: colors["primary-fill"] }]}>
+              <Pressable
+                style={StyleSheet.flatten([styles.primaryButton, { backgroundColor: colors["primary-fill"] }])}
+              >
                 <AppText weight="semibold" size={14} tone="on-primary">
                   로그인 · 회원가입
                 </AppText>
