@@ -105,6 +105,20 @@ export function fixedExpensesInRange(
   return result;
 }
 
+/** 그 달에 아직 나가지 않은 고정 지출 (이번 달은 오늘부터, 다음 달 이후는 한 달 전체) */
+export function remainingFixedExpenses(
+  data: AppData,
+  month: MonthKey,
+  today: ISODate,
+  fixedExpenses: FixedExpense[],
+): { date: ISODate; expense: FixedExpense }[] {
+  if (month < monthKey(today)) return [];
+  const from = month === monthKey(today) ? today : `${month}-01`;
+  return fixedExpensesInRange(fixedExpenses, from, monthEnd(month)).filter(
+    ({ date, expense }) => !(date === today && isFixedExpensePaidInMonth(data, expense, month, today)),
+  );
+}
+
 /**
  * 일정을 뺀 평소 생활비의 카테고리별 하루 평균 (최근 60일).
  * 기록이 60일보다 짧으면 실제 기록 기간으로 나눈다.
@@ -287,14 +301,9 @@ export function computeMonthForecast(
   }
 
   // 2-b) 결제일 기준 남은 고정 지출 (조정 대상이 아님)
-  if (phase !== "past" && fixedExpenses.length > 0) {
-    const from = phase === "current" ? today : `${month}-01`;
-    const to = monthEnd(month);
-    for (const { date, expense } of fixedExpensesInRange(fixedExpenses, from, to)) {
-      if (date === today && isFixedExpensePaidInMonth(data, expense, month, today)) continue;
-      routineProjected += expense.amount;
-      routineByCategory[expense.category] = (routineByCategory[expense.category] ?? 0) + expense.amount;
-    }
+  for (const { expense } of remainingFixedExpenses(data, month, today, fixedExpenses)) {
+    routineProjected += expense.amount;
+    routineByCategory[expense.category] = (routineByCategory[expense.category] ?? 0) + expense.amount;
   }
 
   // 3) 남은 일정 예상 비용
