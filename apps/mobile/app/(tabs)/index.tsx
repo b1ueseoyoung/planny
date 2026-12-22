@@ -270,7 +270,10 @@ export default function HomeScreen() {
                 return (
                   <Link key={ev.id} href={{ pathname: "/events/[id]", params: { id: ev.id } }} asChild>
                     <Pressable
-                      style={[styles.rowItem, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
+                      style={StyleSheet.flatten([
+                        styles.rowItem,
+                        { backgroundColor: colors["surface-2"], borderColor: colors.line },
+                      ])}
                     >
                       <View style={styles.rowLeft}>
                         <AppText weight="semibold" size={14} numberOfLines={1}>
