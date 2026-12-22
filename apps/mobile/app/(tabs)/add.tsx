@@ -21,7 +21,6 @@ import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -194,7 +193,7 @@ export default function AddEventScreen() {
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: colors.page }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior="padding"
     >
       <ScrollView
         keyboardShouldPersistTaps="handled"
