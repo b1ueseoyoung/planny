@@ -1,507 +1,217 @@
+// 홈: 이번 달 상자. 한 달 예산이 상자 크기이고, 쓴 돈과 앞으로 쓸 돈이 물건으로 쌓인다.
 import { Ionicons } from "@expo/vector-icons";
-import { CATEGORY_LABEL, EVENT_TYPE_LABEL } from "@planny/core/categories";
-import {
-  addMonths,
-  dDayLabel,
-  formatDateKo,
-  formatMonthKo,
-  isSupportedDate,
-  monthKey,
-  monthStart,
-} from "@planny/core/date";
-import { computeMonthForecast, eventCost } from "@planny/core/forecast";
-import { formatSignedWon, formatWon } from "@planny/core/format";
-import { upcomingPayments, weekLabelKo, weekRange, weekSummary } from "@planny/core/home-summary";
-import type { ISODate, Transaction } from "@planny/core/types";
+import { monthKey, parseISODate } from "@planny/core/date";
+import { computeMonthForecast } from "@planny/core/forecast";
+import { formatCompact, formatWon } from "@planny/core/format";
+import { boxMessages, buildMonthBox, defaultBoxItem, treatText, type BoxItem } from "@planny/core/month-box";
 import { useAppData } from "@planny/store";
-import { Link, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useIsFocused, useRouter } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BoxHeadline } from "@/box/BoxHeadline";
+import { MonthBoxView } from "@/box/MonthBoxView";
 import { AppText } from "@/components/AppText";
-import { BudgetStatusBadge } from "@/components/BudgetStatusBadge";
-import { CalendarSection } from "@/components/CalendarSection";
-import { ExpenseEditorModal, type ExpenseDraft } from "@/components/ExpenseEditorModal";
+import { DashedLine } from "@/components/DashedLine";
+import { ExpenseEditorModal } from "@/components/ExpenseEditorModal";
 import { OnboardingModal } from "@/components/OnboardingModal";
+import { useReduceMotion } from "@/hooks/useReduceMotion";
 import { useAppTheme } from "@/theme/ThemeProvider";
 
-export default function HomeScreen() {
-  const {
-    data,
-    today,
-    fixedExpenses,
-    savedGoals,
-    monthlyBudgets,
-    onboarded,
-    auth,
-    addTransaction,
-    updateTransaction,
-    removeTransaction,
-  } = useAppData();
+/** 금액 문구와 치킨 문구가 바뀌는 간격 */
+const MESSAGE_MS = 5000;
+
+export default function BoxScreen() {
+  const { data, today, fixedExpenses, savedGoals, monthlyBudgets, onboarded, auth, addTransaction } = useAppData();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const focused = useIsFocused();
+  const reduceMotion = useReduceMotion();
 
-  const thisWeek = weekRange(today);
-  const [expanded, setExpanded] = useState(false);
-  const [month, setMonth] = useState(() => monthKey(today));
-  const [selected, setSelected] = useState<ISODate>(today);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [messageIndex, setMessageIndex] = useState(0);
+  const [stacked, setStacked] = useState(false);
   const [expenseModalVisible, setExpenseModalVisible] = useState(false);
-  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
-  const activeGoal = savedGoals[month];
-  const currentMonthGoal = savedGoals[monthKey(today)];
-
-  // 웹 HomeScreen.tsx와 정확히 같은 @planny/core 공식과 옵션으로 계산해 웹·앱 금액이 1원도 어긋나지 않게 한다
+  const month = monthKey(today);
+  // 웹 홈과 같은 @planny/core 공식과 옵션으로 계산해 웹·앱 금액이 1원도 어긋나지 않게 한다
   const forecast = useMemo(
-    () => computeMonthForecast(data, month, today, { fixedExpenses, adjustments: activeGoal, monthlyBudgets }),
-    [activeGoal, data, fixedExpenses, month, monthlyBudgets, today],
+    () => computeMonthForecast(data, month, today, { fixedExpenses, adjustments: savedGoals[month], monthlyBudgets }),
+    [data, fixedExpenses, month, monthlyBudgets, savedGoals, today],
   );
-
-  const week = useMemo(
-    () => weekSummary(data, today, fixedExpenses, currentMonthGoal),
-    [currentMonthGoal, data, fixedExpenses, today],
+  const box = useMemo(
+    () => buildMonthBox(data, forecast, today, { fixedExpenses }),
+    [data, fixedExpenses, forecast, today],
   );
+  const messages = useMemo(() => boxMessages(data, forecast), [data, forecast]);
 
-  const upcoming = useMemo(
-    () => upcomingPayments(data, today, 30, fixedExpenses).slice(0, 5),
-    [data, fixedExpenses, today],
-  );
+  const index = Math.min(messageIndex, messages.length - 1);
+  const over = box.balance < 0;
+  const monthNumber = parseISODate(today).m;
 
-  const dayEvents = useMemo(
-    () => data.events.filter((e) => e.startDate <= selected && e.endDate >= selected),
-    [data.events, selected],
-  );
+  // 다 쌓인 뒤부터 문구가 번갈아 바뀐다. 움직임 줄이기를 켠 기기에서는 눌러야 넘어간다
+  useEffect(() => {
+    if (!stacked || !focused || reduceMotion !== false || messages.length < 2) return;
+    const timer = setTimeout(() => setMessageIndex((prev) => (prev + 1) % messages.length), MESSAGE_MS);
+    return () => clearTimeout(timer);
+  }, [focused, index, messages.length, reduceMotion, stacked]);
 
-  const dayTransactions = useMemo(
-    () => data.transactions.filter((t) => t.date === selected),
-    [data.transactions, selected],
-  );
+  const selected = box.items.find((i) => i.id === selectedId) ?? null;
+  // 남는 돈만 있는 상자는 아직 아무것도 적지 않은 상태라, 첫 지출을 적는 버튼을 보여 준다
+  const blank = box.items.every((i) => i.kind === "left");
+  const shown = selected ?? (blank ? null : defaultBoxItem(box.items));
+  const label = shown ? itemLabel(shown, monthNumber) : null;
+  const canOpen = shown !== null && shown.kind !== "left" && (shown.eventId !== undefined || shown.date !== null);
 
-  const daySpentTotal = dayTransactions.reduce((sum, t) => sum + t.amount, 0);
-
-  const moveMonth = (diff: number) => {
-    const next = addMonths(month, diff);
-    if (!isSupportedDate(monthStart(next))) return;
-    setMonth(next);
-    setSelected(next === monthKey(today) ? today : monthStart(next));
-  };
-
-  const toggleExpand = () => {
-    if (expanded) {
-      setMonth(monthKey(today));
-      if (selected < thisWeek.start || selected > thisWeek.end) {
-        setSelected(today);
-      }
+  const openShown = () => {
+    if (!shown) {
+      setExpenseModalVisible(true);
+      return;
     }
-    setExpanded((prev) => !prev);
+    if (shown.eventId) router.push({ pathname: "/events/[id]", params: { id: shown.eventId } });
+    else if (shown.date) router.navigate({ pathname: "/calendar", params: { date: shown.date } });
   };
 
-  const handleSaveExpense = (draft: ExpenseDraft) => {
-    if (editingTx) {
-      updateTransaction(editingTx.id, draft);
-    } else {
-      addTransaction(draft);
-    }
-    setEditingTx(null);
-  };
-
-  const balanceTone =
-    forecast.status === "over" ? "critical" : forecast.status === "tight" ? "warning" : "good";
-  const spentRatio = forecast.budget > 0 ? Math.min(1, forecast.spent / forecast.budget) : 0;
-  const projectedExtraRatio =
-    forecast.budget > 0
-      ? Math.min(1 - spentRatio, (forecast.eventsProjected + forecast.routineProjected) / forecast.budget)
-      : 0;
+  const summary = [
+    `${monthNumber}월 상자`,
+    `쓴 돈 ${formatWon(forecast.spent)}`,
+    `앞으로 쓸 돈 ${formatWon(forecast.routineProjected + forecast.eventsProjected)}`,
+    over
+      ? `모자란 돈 ${formatWon(-box.balance)}`
+      : `남는 돈 ${formatWon(box.balance)}${box.treat ? `, ${treatText(box.treat)} 값` : ""}`,
+  ].join(", ");
 
   return (
-    <>
-      <ScrollView
-        style={[styles.container, { backgroundColor: colors.page }]}
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 14 }]}
-      >
-        {/* 상단 헤더 */}
-        <View style={styles.header}>
-          <View>
-            <AppText weight="semibold" size={13} tone="muted">
-              <AppText weight="bold" size={13} tone="primary">
-                Planny
-              </AppText>
-              {data.userName !== "나" ? ` · ${data.userName}님` : ""}
-              {auth.authenticated ? " · 동기화" : ""}
-            </AppText>
-            <AppText weight="bold" size={23}>
-              {expanded ? formatMonthKo(month) : weekLabelKo(today)}
-            </AppText>
-          </View>
-          <BudgetStatusBadge status={forecast.status} />
-        </View>
-
-        {/* 한 달 예상 잔액 카드 */}
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-          <View style={styles.balanceHeader}>
-            <AppText weight="medium" size={13} tone="muted">
-              {formatMonthKo(month)} 예상 잔액
-            </AppText>
-            <AppText size={12} tone="muted">
-              예산 {formatWon(forecast.budget)}
-            </AppText>
-          </View>
-
-          <AppText weight="bold" size={28} tone={balanceTone} style={styles.balanceAmount}>
-            {formatSignedWon(forecast.projectedBalance)}
+    <View style={[styles.container, { backgroundColor: colors.page, paddingTop: insets.top + 10 }]}>
+      <View style={styles.top}>
+        <AppText weight="bold" size={17}>
+          {monthNumber}월
+        </AppText>
+        <Pressable
+          onPress={() => router.navigate("/settings")}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityHint="설정에서 예산을 바꿔요"
+          style={styles.budget}
+        >
+          <AppText weight="medium" size={15} tone="ink-2">
+            예산 {formatCompact(forecast.budget)}원
           </AppText>
+        </Pressable>
+        <Pressable onPress={() => setExpenseModalVisible(true)} hitSlop={12} accessibilityRole="button">
+          <AppText weight="bold" size={15} tone="primary">
+            지출 적기
+          </AppText>
+        </Pressable>
+      </View>
 
-          <View style={[styles.progressTrack, { backgroundColor: colors["surface-2"] }]}>
-            <View
-              style={[
-                styles.progressFill,
-                { width: `${Math.round(spentRatio * 100)}%`, backgroundColor: colors.primary },
-              ]}
-            />
-            <View
-              style={[
-                styles.progressFill,
-                {
-                  width: `${Math.round(projectedExtraRatio * 100)}%`,
-                  backgroundColor: colors["series-2"],
-                },
-              ]}
-            />
-          </View>
+      <BoxHeadline
+        messages={messages}
+        index={index}
+        over={over}
+        onNext={() => setMessageIndex((prev) => (prev + 1) % messages.length)}
+      />
 
-          <View style={styles.breakdownRow}>
-            <View style={[styles.statBox, { backgroundColor: colors["surface-2"] }]}>
-              <View style={styles.statLabelRow}>
-                <View style={[styles.dot, { backgroundColor: colors.primary }]} />
-                <AppText size={11} tone="muted">
-                  쓴 돈
-                </AppText>
-              </View>
-              <AppText weight="semibold" size={13}>
-                {formatWon(forecast.spent)}
-              </AppText>
-            </View>
-            <View style={[styles.statBox, { backgroundColor: colors["surface-2"] }]}>
-              <View style={styles.statLabelRow}>
-                <View style={[styles.dot, { backgroundColor: colors["series-2"] }]} />
-                <AppText size={11} tone="muted">
-                  예정 일정
-                </AppText>
-              </View>
-              <AppText weight="semibold" size={13}>
-                {formatWon(forecast.eventsProjected)}
-              </AppText>
-            </View>
-            <View style={[styles.statBox, { backgroundColor: colors["surface-2"] }]}>
-              <View style={styles.statLabelRow}>
-                <View style={[styles.dot, { backgroundColor: colors["series-3"] }]} />
-                <AppText size={11} tone="muted">
-                  남은 생활비
-                </AppText>
-              </View>
-              <AppText weight="semibold" size={13}>
-                {formatWon(forecast.routineProjected)}
-              </AppText>
-            </View>
-          </View>
-        </View>
-
-        {/* 주간 스트립 ↔ 월 달력 */}
-        <CalendarSection
-          data={data}
-          today={today}
-          month={month}
-          selected={selected}
-          expanded={expanded}
-          weekDays={week.days}
-          fixedExpenses={fixedExpenses}
-          activeGoal={activeGoal}
-          onSelectDate={(date) => {
-            setSelected(date);
-            setMonth(monthKey(date));
-          }}
-          onToggleExpand={toggleExpand}
-          onMoveMonth={moveMonth}
+      <DashedLine color={over ? colors.critical : colors["ink-2"]} />
+      <View style={styles.boxArea}>
+        <MonthBoxView
+          items={box.items}
+          capacity={box.capacity}
+          selectedId={selectedId}
+          onSelect={(id) => setSelectedId((prev) => (prev === id ? null : id))}
+          eaten={index === 1 && box.treat !== null && !over}
+          active={focused && onboarded}
+          reduceMotion={reduceMotion}
+          over={over}
+          onStackedChange={setStacked}
+          accessibilityLabel={summary}
+          accessibilityValue={label ? `${label.title} ${label.amount}` : ""}
         />
-
-        {/* 선택한 날짜의 일정 및 지출 기록 */}
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-          <View style={styles.dayHeader}>
-            <View>
-              <AppText weight="bold" size={16}>
-                {formatDateKo(selected)}
-              </AppText>
-              <AppText size={12} tone="muted">
-                기록된 지출 {formatWon(daySpentTotal)}
-              </AppText>
-            </View>
-            <View style={styles.dayActionRow}>
-              <Pressable
-                onPress={() => {
-                  setEditingTx(null);
-                  setExpenseModalVisible(true);
-                }}
-                style={[styles.smallPrimaryBtn, { backgroundColor: colors["primary-fill"] }]}
-              >
-                <Ionicons name="add" size={15} color={colors["on-primary"]} />
-                <AppText weight="semibold" size={12} tone="on-primary">
-                  지출
-                </AppText>
-              </Pressable>
-              <Pressable
-                onPress={() => router.push({ pathname: "/(tabs)/add", params: { date: selected } })}
-                style={[styles.smallSecondaryBtn, { backgroundColor: colors["surface-2"] }]}
-              >
-                <AppText weight="semibold" size={12} tone="ink-2">
-                  + 일정
-                </AppText>
-              </Pressable>
-            </View>
-          </View>
-
-          {dayEvents.length > 0 && (
-            <View style={styles.sectionList}>
-              <AppText weight="medium" size={12} tone="muted">
-                일정
-              </AppText>
-              {dayEvents.map((ev) => {
-                const cost = eventCost(data, ev);
-                return (
-                  <Link key={ev.id} href={{ pathname: "/events/[id]", params: { id: ev.id } }} asChild>
-                    <Pressable
-                      style={StyleSheet.flatten([
-                        styles.rowItem,
-                        { backgroundColor: colors["surface-2"], borderColor: colors.line },
-                      ])}
-                    >
-                      <View style={styles.rowLeft}>
-                        <AppText weight="semibold" size={14} numberOfLines={1}>
-                          {ev.title}
-                        </AppText>
-                        <AppText size={12} tone="muted">
-                          {EVENT_TYPE_LABEL[ev.eventType]}
-                          {ev.location ? ` · ${ev.location}` : ""}
-                        </AppText>
-                      </View>
-                      <View style={styles.rowRight}>
-                        {cost.amount > 0 && (
-                          <AppText
-                            weight="semibold"
-                            size={14}
-                            tone={cost.kind === "actual" ? "ink" : "primary"}
-                          >
-                            {cost.kind === "predicted" ? "예상 " : ""}
-                            {formatWon(cost.amount)}
-                          </AppText>
-                        )}
-                        <Ionicons name="chevron-forward" size={15} color={colors.muted} />
-                      </View>
-                    </Pressable>
-                  </Link>
-                );
-              })}
-            </View>
-          )}
-
-          <View style={styles.sectionList}>
-            <AppText weight="medium" size={12} tone="muted">
-              지출 내역
-            </AppText>
-            {dayTransactions.length === 0 ? (
-              <AppText size={13} tone="muted" style={styles.emptyText}>
-                이 날 기록된 지출이 없어요. 위 &ldquo;+ 지출&rdquo; 버튼으로 바로 남길 수 있어요.
-              </AppText>
-            ) : (
-              dayTransactions.map((tx) => (
-                <Pressable
-                  key={tx.id}
-                  onPress={() => {
-                    setEditingTx(tx);
-                    setExpenseModalVisible(true);
-                  }}
-                  style={[styles.rowItem, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
-                >
-                  <View style={styles.rowLeft}>
-                    <AppText weight="medium" size={14} numberOfLines={1}>
-                      {tx.merchant}
-                    </AppText>
-                    <AppText size={12} tone="muted">
-                      {CATEGORY_LABEL[tx.category]}
-                    </AppText>
-                  </View>
-                  <AppText weight="semibold" size={14}>
-                    {formatWon(tx.amount)}
-                  </AppText>
-                </Pressable>
-              ))
-            )}
-          </View>
+        <View pointerEvents="none" style={styles.legend}>
+          <BoxLegend
+            over={over}
+            treat={box.treat !== null}
+            later={box.items.some((i) => i.kind !== "spent" && i.kind !== "left")}
+          />
         </View>
+      </View>
 
-        {/* 다가오는 지출 */}
-        {upcoming.length > 0 && (
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-            <AppText weight="semibold" size={15}>
-              다가오는 예정 지출 (30일)
-            </AppText>
-            <View style={styles.sectionList}>
-              {upcoming.map((item) => {
-                const content = (
-                  <View
-                    style={[styles.rowItem, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
-                  >
-                    <View style={styles.rowLeft}>
-                      <AppText weight="medium" size={14} numberOfLines={1}>
-                        {item.title}
-                      </AppText>
-                      <AppText size={12} tone="muted">
-                        {formatDateKo(item.date)} · {dDayLabel(item.date, today)}
-                      </AppText>
-                    </View>
-                    <AppText weight="semibold" size={14} tone="primary">
-                      {formatWon(item.amount)}
-                    </AppText>
-                  </View>
-                );
-
-                return item.kind === "event" ? (
-                  <Link key={item.id} href={{ pathname: "/events/[id]", params: { id: item.id } }} asChild>
-                    <Pressable>{content}</Pressable>
-                  </Link>
-                ) : (
-                  <View key={item.id}>{content}</View>
-                );
-              })}
-            </View>
-          </View>
-        )}
-      </ScrollView>
+      <Pressable
+        onPress={openShown}
+        disabled={!canOpen && shown !== null}
+        accessibilityRole="button"
+        accessibilityLabel={label ? `${label.title} ${label.amount}` : "첫 지출 적기"}
+        style={({ pressed }) => [styles.bar, { backgroundColor: colors["primary-fill"], opacity: pressed ? 0.85 : 1 }]}
+      >
+        <AppText weight="medium" size={17} tone="on-primary" numberOfLines={1} style={styles.barTitle}>
+          {label ? label.title : "첫 지출을 적으면 여기에 쌓여요"}
+        </AppText>
+        <AppText weight="bold" size={17} tone="on-primary">
+          {label ? label.amount : "적기"}
+        </AppText>
+        {(canOpen || !shown) && <Ionicons name="chevron-forward" size={17} color={colors["on-primary"]} />}
+      </Pressable>
 
       <ExpenseEditorModal
         visible={expenseModalVisible}
-        defaultDate={selected}
-        editing={editingTx}
-        onClose={() => {
-          setExpenseModalVisible(false);
-          setEditingTx(null);
-        }}
-        onSave={handleSaveExpense}
-        onDelete={removeTransaction}
+        defaultDate={today}
+        onClose={() => setExpenseModalVisible(false)}
+        onSave={addTransaction}
       />
+      <OnboardingModal visible={!onboarded && !auth.loading} onPressLogin={() => router.push("/auth")} />
+    </View>
+  );
+}
 
-      <OnboardingModal
-        visible={!onboarded && !auth.loading}
-        onPressLogin={() => router.push("/auth")}
-      />
-    </>
+function itemLabel(item: BoxItem, month: number): { title: string; amount: string } {
+  if (item.kind === "left") return { title: `${month}월 말에 남는 돈`, amount: formatWon(item.amount) };
+  const day = item.date && item.kind !== "routine" ? `${parseISODate(item.date).d}일 ` : "";
+  return {
+    title: `${day}${item.title}`,
+    amount: `${item.kind === "spent" ? "" : "예상 "}${formatWon(item.amount)}`,
+  };
+}
+
+/** 그림을 처음 보는 사람을 위한 한 줄 설명 */
+function BoxLegend({ over, treat, later }: { over: boolean; treat: boolean; later: boolean }) {
+  const line = (rest: string) => (
+    <AppText size={14} tone="ink-2">
+      <AppText weight="bold" size={14} tone={over ? "critical" : "primary"}>
+        점선
+      </AppText>
+      {rest}
+    </AppText>
+  );
+  const laterText = "흐린 물건은 앞으로 쓸 돈이에요";
+  if (over) return line(later ? `이 예산이에요. ${laterText}` : "이 예산이에요");
+  if (treat) return line(later ? `은 남는 돈, ${laterText}` : "은 남는 돈이에요");
+  if (!later) return null;
+  return (
+    <AppText size={14} tone="ink-2">
+      {laterText}
+    </AppText>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 18,
-    paddingBottom: 36,
-    gap: 14,
-  },
-  header: {
+  container: { flex: 1 },
+  top: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  card: {
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 16,
-    gap: 12,
-  },
-  balanceHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  balanceAmount: {
-    letterSpacing: -0.6,
-  },
-  progressTrack: {
-    height: 8,
-    borderRadius: 999,
-    flexDirection: "row",
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-  },
-  breakdownRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  statBox: {
-    flex: 1,
-    borderRadius: 12,
-    padding: 10,
-    gap: 4,
-  },
-  statLabelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  dayHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  dayActionRow: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  smallPrimaryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    borderRadius: 999,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-  },
-  smallSecondaryBtn: {
-    borderRadius: 999,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-  },
-  sectionList: {
-    gap: 8,
-  },
-  rowItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
     gap: 10,
+    paddingHorizontal: 22,
   },
-  rowLeft: {
-    flex: 1,
-    gap: 2,
-  },
-  rowRight: {
+  budget: { flex: 1 },
+  boxArea: { flex: 1 },
+  legend: { position: "absolute", left: 22, right: 22, top: 8 },
+  bar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 8,
+    minHeight: 52,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
   },
-  emptyText: {
-    paddingVertical: 6,
-  },
+  barTitle: { flex: 1 },
 });

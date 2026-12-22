@@ -114,10 +114,15 @@ export function budgetStreak(data: AppData, today: ISODate, monthlyBudgets?: Mon
   };
 }
 
-/** 금액을 체감되는 것으로: 2만원 미만은 커피(4,500원), 그 이상은 치킨(2만원) */
+/** 금액을 빗대는 커피 한 잔 값 */
+export const COFFEE_PRICE = 4_500;
+/** 금액을 빗대는 치킨 한 마리 값 (배달비 포함) */
+export const CHICKEN_PRICE = 29_000;
+
+/** 금액을 체감되는 것으로: 치킨 한 마리 값보다 적으면 커피, 그 이상은 치킨 */
 export function tangibleLabel(amount: number): string {
-  if (amount < 20_000) return `커피 ${Math.max(1, Math.round(amount / 4_500))}잔`;
-  return `치킨 ${Math.max(1, Math.round(amount / 20_000))}마리`;
+  if (amount < CHICKEN_PRICE) return `커피 ${Math.max(1, Math.round(amount / COFFEE_PRICE))}잔`;
+  return `치킨 ${Math.max(1, Math.round(amount / CHICKEN_PRICE))}마리`;
 }
 
 /** 앞으로 withinDays일 안의 일정 중 예상 비용이 가장 큰 것 */
