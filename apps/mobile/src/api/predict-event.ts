@@ -54,7 +54,7 @@ export function createMobilePredictor(options: MobilePredictorOptions) {
     if (!authenticated) {
       return localRuleResponse(
         req,
-        "로그인하면 AI 예측을 쓸 수 있어요. 지금은 기기 안에서 규칙 기반으로 예측했어요.",
+        "지난 기록과 평균값으로 예상했어요. 로그인하면 AI가 예상해요.",
       );
     }
 
