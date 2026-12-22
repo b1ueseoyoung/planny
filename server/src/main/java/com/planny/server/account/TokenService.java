@@ -24,14 +24,17 @@ class TokenService {
 
     private final AuthProperties authProperties;
 
+    private final SecurityEventRecorder securityEvents;
+
     private final Clock clock;
 
     TokenService(JwtEncoder jwtEncoder, JwtProperties jwtProperties, RefreshTokenService refreshTokens,
-            AuthProperties authProperties, Clock clock) {
+            AuthProperties authProperties, SecurityEventRecorder securityEvents, Clock clock) {
         this.jwtEncoder = jwtEncoder;
         this.jwtProperties = jwtProperties;
         this.refreshTokens = refreshTokens;
         this.authProperties = authProperties;
+        this.securityEvents = securityEvents;
         this.clock = clock;
     }
 
@@ -41,8 +44,15 @@ class TokenService {
     }
 
     /** 리프레시 토큰을 쓸 수 없으면 비어 있다 */
-    Optional<TokenResponse> refresh(String rawRefreshToken) {
-        return refreshTokens.rotate(rawRefreshToken).map(this::tokens);
+    Optional<TokenResponse> refresh(String rawRefreshToken, String clientAddress) {
+        return switch (refreshTokens.rotate(rawRefreshToken)) {
+            case RotationResult.Rotated(var token) -> Optional.of(tokens(token));
+            case RotationResult.Rejected() -> Optional.empty();
+            case RotationResult.ReuseDetected(var userId) -> {
+                securityEvents.record(SecurityEventType.REFRESH_TOKEN_REUSED, userId, clientAddress);
+                yield Optional.empty();
+            }
+        };
     }
 
     void logout(String rawRefreshToken) {

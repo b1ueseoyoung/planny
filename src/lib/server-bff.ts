@@ -1,6 +1,7 @@
 // 서버 전용 BFF 유틸: httpOnly 쿠키로 JWT를 관리하고 Spring Boot API(/api/v1/*)로 요청을 전달한다.
 // 액세스 토큰이 만료(401)되면 리프레시 토큰으로 자동 갱신 후 한 번 더 시도한다.
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { forwardedClientIpHeaders } from "@/lib/api/rate-limit";
 import { tokenRefresher, type TokenPair } from "@/lib/bff/token-refresh";
 
 export type { TokenPair };
@@ -99,7 +100,11 @@ async function refreshSession(
   refreshToken: string,
   unauthorizedDetail: string,
 ): Promise<RefreshResult> {
-  const outcome = await tokenRefresher.refresh(baseUrl, refreshToken);
+  const outcome = await tokenRefresher.refresh(
+    baseUrl,
+    refreshToken,
+    forwardedClientIpHeaders({ headers: await headers() }),
+  );
   if (outcome.kind === "ok") {
     await setAuthCookies(outcome.tokens);
     return { ok: true, tokens: outcome.tokens };

@@ -66,11 +66,15 @@ export function createTokenRefresher(options: TokenRefresherOptions = {}) {
     if (entries.get(key) === entry) entries.delete(key);
   }
 
-  async function callServer(baseUrl: string, refreshToken: string): Promise<RefreshOutcome> {
+  async function callServer(
+    baseUrl: string,
+    refreshToken: string,
+    clientIpHeaders: Record<string, string>,
+  ): Promise<RefreshOutcome> {
     try {
       const res = await doFetch(`${baseUrl}/api/v1/auth/refresh`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...clientIpHeaders },
         body: JSON.stringify({ refreshToken }),
         cache: "no-store",
         signal: AbortSignal.timeout(timeoutMs),
@@ -85,15 +89,22 @@ export function createTokenRefresher(options: TokenRefresherOptions = {}) {
     }
   }
 
-  /** 같은 리프레시 토큰의 갱신은 진행 중이면 합치고, 성공 직후 ttl 동안은 결과를 재사용한다. */
-  function refresh(baseUrl: string, refreshToken: string): Promise<RefreshOutcome> {
+  /**
+   * 같은 리프레시 토큰의 갱신은 진행 중이면 합치고, 성공 직후 ttl 동안은 결과를 재사용한다.
+   * clientIpHeaders를 넘기면 서버의 보안 기록에 Next 서버가 아니라 실제 사용자 주소가 남는다.
+   */
+  function refresh(
+    baseUrl: string,
+    refreshToken: string,
+    clientIpHeaders: Record<string, string> = {},
+  ): Promise<RefreshOutcome> {
     const key = hashToken(refreshToken);
     const existing = entries.get(key);
     if (existing) return existing.promise;
 
     const entry: Entry = { revoked: false, promise: undefined as unknown as Promise<RefreshOutcome> };
     entry.promise = (async () => {
-      const outcome = await callServer(baseUrl, refreshToken);
+      const outcome = await callServer(baseUrl, refreshToken, clientIpHeaders);
       if (entry.revoked) {
         // 갱신 도중 로그아웃됐다면 새로 받은 토큰도 폐기하고 세션을 되살리지 않는다.
         if (outcome.kind === "ok") {

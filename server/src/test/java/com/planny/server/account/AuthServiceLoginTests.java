@@ -38,14 +38,14 @@ class AuthServiceLoginTests {
     void setUp() {
         // AuthService 생성자가 더미 해시를 만들므로 encode를 먼저 정해 둔다
         when(encoder.encode(anyString())).thenReturn("dummy-hash");
-        service = new AuthService(users, encoder, mock(TokenService.class), limiter);
+        service = new AuthService(users, encoder, mock(TokenService.class), limiter, mock(SecurityEventRecorder.class));
     }
 
     @Test
     void databaseErrorsDoNotLockTheUser() {
         when(users.findByEmail(anyString())).thenThrow(new QueryTimeoutException("db down"));
         for (int i = 0; i < 10; i++) {
-            assertThatThrownBy(() -> service.login(request)).isInstanceOf(QueryTimeoutException.class);
+            assertThatThrownBy(() -> service.login(request, "203.0.113.1")).isInstanceOf(QueryTimeoutException.class);
         }
 
         // 10번 서버 사정으로 실패했어도 시도로 세지 않아서 아직 막히지 않았다
@@ -58,7 +58,7 @@ class AuthServiceLoginTests {
         when(encoder.matches(anyString(), anyString())).thenThrow(
                 new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SERVER_BUSY", "busy"));
         for (int i = 0; i < 10; i++) {
-            assertThatThrownBy(() -> service.login(request)).isInstanceOf(ApiException.class)
+            assertThatThrownBy(() -> service.login(request, "203.0.113.1")).isInstanceOf(ApiException.class)
                     .satisfies(ex -> assertThat(((ApiException) ex).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
         }
 
