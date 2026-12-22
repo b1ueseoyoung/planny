@@ -18,6 +18,9 @@ import type {
   Transaction,
 } from "./types";
 
+/** 아직 저장하지 않은 일정(일정 추가 화면)의 물건 id. 큰 일정은 뒤에 #번호가 붙어 여러 개가 된다 */
+export const NEW_EVENT_ID = "event_new";
+
 /** 상자에 담는 물건 그림의 이름 */
 export const BOX_OBJECTS = [
   "chicken",
@@ -362,7 +365,7 @@ export function buildMonthBox(
     const amount = predictionTotal(extraEvent);
     if (amount > 0) {
       later.push({
-        id: "event_new",
+        id: NEW_EVENT_ID,
         kind: "event",
         object: objectForEvent(extraEvent.title, extraEvent.eventType, extraEvent.items),
         title: extraEvent.title,
@@ -426,4 +429,50 @@ export function boxMessages(data: AppData, forecast: MonthForecast): BoxMessage[
 /** "치킨 2마리", "커피 3잔" */
 export function treatText(treat: Treat): string {
   return treat.object === "chicken" ? `치킨 ${treat.count}마리` : `커피 ${treat.count}잔`;
+}
+
+export interface EventDrop {
+  /** 새로 떨어뜨릴 물건 */
+  falling: BoxItem[];
+  /** 이미 쌓인 남는 돈 물건 가운데 그대로 둘 개수. 나머지는 새 일정에 자리를 내준다 */
+  keepLeft: number;
+}
+
+/**
+ * 이미 쌓인 상자(before)에 새 일정만 떨어뜨려 after를 만드는 방법.
+ * 예산을 넘기거나 떨어뜨릴 일정이 없으면 null이고, 그때는 after를 처음부터 쌓는다.
+ */
+export function planEventDrop(before: MonthBox, after: MonthBox): EventDrop | null {
+  const event = after.items.filter((i) => i.id.startsWith(NEW_EVENT_ID));
+  if (event.length === 0 || before.balance < 0 || after.balance < 0) return null;
+  const left = before.items.filter((i) => i.kind === "left");
+  const next = after.items.filter((i) => i.kind === "left");
+  if (left.length === 0 || left[0].object !== next[0]?.object) {
+    return { falling: [...event, ...(left.length === 0 ? [] : next)], keepLeft: 0 };
+  }
+  if ((before.treat?.count ?? 0) <= MAX_LEFT) return { falling: event, keepLeft: next.length };
+  // 24개로 줄여 그린 상자는 하나가 치킨 한 마리 값보다 크므로, 남는 돈에 맞는 개수를 다시 센다
+  return { falling: event, keepLeft: Math.floor(after.balance / (before.balance / MAX_LEFT)) };
+}
+
+/** 새 일정을 넣으면 월말에 얼마가 남는지. 화면에 세 줄로 쓴다 */
+export function eventImpact(before: MonthBox, after: MonthBox, month: string): BoxMessage & { detail: string } {
+  const same = before.balance === after.balance;
+  const { balance } = after;
+  const lead = `이 일정을 ${same ? "넣어도" : "넣으면"} ${Number(month.slice(5))}월 말에`;
+  if (balance < 0) {
+    return {
+      lead,
+      main: `${formatWon(-balance)} 모자라요`,
+      detail: after.treat ? `예산에 맞추려면 ${treatText(after.treat)} 참아야 해요` : "예산을 아주 조금 넘어요",
+    };
+  }
+  if (balance === 0) return { lead, main: "예산에 딱 맞아요", detail: "남는 돈도 모자란 돈도 없어요" };
+  const main = `${formatWon(balance)} 남아요`;
+  if (same) return { lead, main, detail: "남는 돈은 그대로예요" };
+  if (!after.treat) return { lead, main, detail: "남는 돈이 커피 한 잔 값도 안 돼요" };
+  const now = treatText(after.treat);
+  const was = before.treat ? treatText(before.treat) : "";
+  if (was === now) return { lead, main, detail: `남는 돈은 여전히 ${now} 값이에요` };
+  return { lead, main, detail: `남는 돈이 ${was} 값에서 ${now} 값으로 줄어요` };
 }

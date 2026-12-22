@@ -8,12 +8,20 @@ import {
   buildMonthBox,
   dayBoxItems,
   defaultBoxItem,
+  eventImpact,
   objectForEvent,
   objectForSpend,
+  planEventDrop,
   treatFor,
   type BoxItem,
 } from "@planny/core/month-box";
-import { CATEGORIES, type AppData, type FixedExpense, type Transaction } from "@planny/core/types";
+import {
+  CATEGORIES,
+  type AppData,
+  type EventPrediction,
+  type FixedExpense,
+  type Transaction,
+} from "@planny/core/types";
 
 const FIXED: FixedExpense[] = [
   { id: "phone", title: "통신비", amount: 55_000, category: "subscription", billingDay: 27, active: true },
@@ -172,4 +180,74 @@ test("날짜 줄은 오늘에서 얼마나 떨어졌는지 함께 말한다", ()
   assert.equal(dayLineKo("2026-12-26", today), "26일 토요일, 3일 뒤");
   assert.equal(dayLineKo("2026-12-22", today), "22일 화요일, 어제");
   assert.equal(dayLineKo("2027-01-02", today), "1월 2일 토요일, 10일 뒤");
+});
+
+function dinner(amount: number, startDate = "2026-12-25"): EventPrediction {
+  return {
+    title: "금요일 저녁 회사 회식",
+    startDate,
+    endDate: startDate,
+    eventType: "work",
+    location: null,
+    people: [],
+    items: [{ category: "meal", label: "회식비", amount }],
+    reasons: [],
+    savingTips: [],
+  };
+}
+
+/** 새 일정을 넣기 전과 뒤의 상자 */
+function around(data: AppData, extraEvent: EventPrediction, today = "2026-12-23") {
+  const month = extraEvent.startDate.slice(0, 7);
+  const before = buildMonthBox(data, computeMonthForecast(data, month, today), today);
+  const after = buildMonthBox(data, computeMonthForecast(data, month, today, { extraEvent }), today, { extraEvent });
+  return { before, after, plan: planEventDrop(before, after), impact: eventImpact(before, after, month) };
+}
+
+test("새 일정은 이미 쌓인 상자에 그 물건만 떨어지고, 줄어든 만큼 점선 물건이 빠진다", () => {
+  const data = createMockData("2026-12-23");
+  for (const amount of [5_000, 42_000, 180_000, 300_000]) {
+    const { before, after, plan } = around(data, dinner(amount));
+    assert.ok(plan);
+    assert.ok(plan.falling.every((i) => i.id.startsWith("event_new")));
+    assert.equal(Math.round(plan.falling.reduce((sum, i) => sum + i.weight, 0)), amount);
+    assert.equal(plan.keepLeft, after.treat!.count);
+    assert.ok(plan.keepLeft <= before.treat!.count);
+    const rest = (items: BoxItem[]) => items.filter((i) => i.kind !== "left" && !i.id.startsWith("event_new"));
+    assert.deepEqual(rest(before.items), rest(after.items));
+  }
+});
+
+test("24개로 줄여 그린 상자도 남는 돈에 맞게 점선 물건을 뺀다", () => {
+  const data = book([tx("a", 100_000)], 5_000_000);
+  const { before, plan } = around(data, dinner(1_000_000));
+  const one = before.balance / 24;
+  assert.ok(plan && plan.keepLeft < 24);
+  assert.ok(plan.keepLeft * one <= before.balance - 1_000_000);
+  assert.ok((plan.keepLeft + 1) * one > before.balance - 1_000_000);
+});
+
+test("치킨 값이 안 남으면 점선 치킨이 커피로 바뀌고, 예산을 넘기면 처음부터 다시 쌓는다", () => {
+  const data = book([tx("a", 60_000, { date: "2026-12-23" })], 100_000);
+  const today = "2026-12-31";
+  const { plan } = around(data, dinner(20_000, today), today);
+  assert.equal(plan?.keepLeft, 0);
+  assert.deepEqual([...new Set(plan?.falling.map((i) => i.object))], ["beer", "coffee"]);
+  assert.equal(around(data, dinner(90_000, today), today).plan, null);
+});
+
+test("새 일정을 넣었을 때의 문구는 남는 돈과 빗댄 말을 함께 바꾼다", () => {
+  const today = "2026-12-31";
+  const data = book([tx("a", 40_000)], 160_000);
+  const say = (amount: number, date = today) => {
+    const { lead, main, detail } = around(data, dinner(amount, date), today).impact;
+    return `${lead} ${main}. ${detail}`;
+  };
+  assert.equal(say(42_000), "이 일정을 넣으면 12월 말에 78,000원 남아요. 남는 돈이 치킨 4마리 값에서 치킨 2마리 값으로 줄어요");
+  assert.equal(say(1_000), "이 일정을 넣으면 12월 말에 119,000원 남아요. 남는 돈은 여전히 치킨 4마리 값이에요");
+  assert.equal(say(110_000), "이 일정을 넣으면 12월 말에 10,000원 남아요. 남는 돈이 치킨 4마리 값에서 커피 2잔 값으로 줄어요");
+  assert.equal(say(119_000), "이 일정을 넣으면 12월 말에 1,000원 남아요. 남는 돈이 커피 한 잔 값도 안 돼요");
+  assert.equal(say(120_000), "이 일정을 넣으면 12월 말에 예산에 딱 맞아요. 남는 돈도 모자란 돈도 없어요");
+  assert.equal(say(150_000), "이 일정을 넣으면 12월 말에 30,000원 모자라요. 예산에 맞추려면 치킨 2마리 참아야 해요");
+  assert.equal(say(50_000, "2026-12-20"), "이 일정을 넣어도 12월 말에 120,000원 남아요. 남는 돈은 그대로예요");
 });
