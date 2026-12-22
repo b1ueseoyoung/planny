@@ -92,8 +92,8 @@ class AuthService {
         }
     }
 
-    TokenResponse refresh(String refreshToken) {
-        return tokens.refresh(refreshToken).orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED,
+    TokenResponse refresh(String refreshToken, String clientAddress) {
+        return tokens.refresh(refreshToken, clientAddress).orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED,
                 "INVALID_REFRESH_TOKEN", "로그인이 만료됐습니다. 다시 로그인해 주세요."));
     }
 

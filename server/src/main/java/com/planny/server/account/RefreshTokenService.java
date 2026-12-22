@@ -52,40 +52,36 @@ class RefreshTokenService {
         return issue(userId, UuidV7.generate(), now).toIssued();
     }
 
-    /** 쓸 수 있는 토큰이면 새 토큰으로 바꾸고, 아니면 비어 있다. */
+    /** 쓸 수 있는 토큰이면 새 토큰으로 바꾼다. 폐기 내용이 커밋되도록 실패해도 예외를 던지지 않는다. */
     @Transactional
-    Optional<IssuedRefreshToken> rotate(String rawToken) {
+    RotationResult rotate(String rawToken) {
         Optional<RefreshToken> found = tokens.findByTokenHash(hash(rawToken));
         if (found.isEmpty()) {
-            return Optional.empty();
+            return new RotationResult.Rejected();
         }
         RefreshToken token = found.get();
         Instant now = clock.instant();
         if (token.isRevoked()) {
             // 유예 재시도로 대체돼 폐기된 후속 토큰이 뒤늦게 오면 두 주체가 세션을 나눠 가진 상태이므로 계열 전체를 폐기한다.
             // 로그아웃 등으로 이미 전체가 폐기된 경우라면 0행이 갱신되어 그대로 끝난다.
-            if (tokens.revokeFamily(token.getFamilyId(), now) > 0) {
-                log.warn("이미 폐기된 리프레시 토큰이 다시 들어와서 같은 로그인의 토큰을 모두 폐기했습니다. userId={}",
-                        token.getUserId());
-            }
-            return Optional.empty();
+            return tokens.revokeFamily(token.getFamilyId(), now) > 0
+                    ? new RotationResult.ReuseDetected(token.getUserId()) : new RotationResult.Rejected();
         }
         if (token.isUsed()) {
             Optional<IssuedRefreshToken> retried = retryWithinGrace(token, now);
             if (retried.isPresent()) {
-                return retried;
+                return new RotationResult.Rotated(retried.get());
             }
-            // 폐기 내용이 커밋되도록 예외를 던지지 않고 빈 값으로 돌려준다
-            tokens.revokeFamily(token.getFamilyId(), now);
-            log.warn("이미 쓴 리프레시 토큰이 다시 들어와서 같은 로그인의 토큰을 모두 폐기했습니다. userId={}", token.getUserId());
-            return Optional.empty();
+            // 로그아웃 등으로 이미 모두 폐기된 뒤라면 새로 끊긴 로그인이 없으므로 탈취로 남기지 않는다
+            return tokens.revokeFamily(token.getFamilyId(), now) > 0
+                    ? new RotationResult.ReuseDetected(token.getUserId()) : new RotationResult.Rejected();
         }
         if (!token.isUsableAt(now)) {
-            return Optional.empty();
+            return new RotationResult.Rejected();
         }
         Issued next = issue(token.getUserId(), token.getFamilyId(), now);
         token.markUsed(now, next.entity().getId());
-        return Optional.of(next.toIssued());
+        return new RotationResult.Rotated(next.toIssued());
     }
 
     /**
