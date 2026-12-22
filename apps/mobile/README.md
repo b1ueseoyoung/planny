@@ -41,4 +41,5 @@ npm test
 
 - Expo 58은 `react@19.3.0`, `react-native@0.88.2`, `typescript@~6.0.3`을 써요(웹은 `react@19.3.1`, `typescript@^5`).
 - `.github/dependabot.yml`에서 Expo 관리 패키지는 자동 업그레이드에서 제외되어 있어요. Expo SDK를 올릴 때는 `npx expo install --fix`로 함께 맞춰요.
-- 색상 토큰(`src/theme/colors.ts`)은 웹 `src/app/globals.css`와 이름·값을 1:1로 맞추며, `tests/theme-tokens.test.mjs`로 자동 검증해요.
+- 색상 토큰(`src/theme/colors.ts`)은 이름만 웹 `src/app/globals.css`와 맞춰요. 값은 앱 디자인(이번 달 상자)을 따르고, 글자 대비 4.5:1은 `tests/theme-tokens.test.mjs`가 검사해요.
+- 큰 금액 글자는 Bagel Fat One(`src/components/DisplayText.tsx`)이에요. 사용자가 적은 제목이나 본문에는 쓰지 않아요.

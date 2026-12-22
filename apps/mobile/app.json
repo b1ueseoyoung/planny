@@ -32,12 +32,12 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 160,
           "resizeMode": "contain",
-          "backgroundColor": "#0b0b0c",
+          "backgroundColor": "#17181b",
           "dark": {
-            "backgroundColor": "#0b0b0c"
+            "backgroundColor": "#17181b"
           },
           "light": {
-            "backgroundColor": "#f4f4f1"
+            "backgroundColor": "#e9e8e4"
           }
         }
       ],
@@ -48,7 +48,8 @@
             "./assets/fonts/WantedSans-Regular.ttf",
             "./assets/fonts/WantedSans-Medium.ttf",
             "./assets/fonts/WantedSans-SemiBold.ttf",
-            "./assets/fonts/WantedSans-Bold.ttf"
+            "./assets/fonts/WantedSans-Bold.ttf",
+            "./assets/fonts/BagelFatOne-Regular.ttf"
           ]
         }
       ],
