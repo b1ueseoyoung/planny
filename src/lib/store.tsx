@@ -167,6 +167,8 @@ interface AppDataContextValue {
   onboarded: boolean;
   auth: AuthState;
   addEvent: (prediction: EventPrediction, source: PredictionSource) => CalendarEvent;
+  /** id로 일정을 찾는다. 서버에 저장되면서 id가 바뀐 일정은 addEvent가 돌려준 임시 id로도 찾는다 */
+  findEvent: (id: string) => CalendarEvent | undefined;
   updateEvent: (id: string, patch: UpdateEventPatch) => void;
   removeEvent: (id: string) => void;
   addTransaction: (input: NewTransactionInput) => Transaction;
@@ -291,6 +293,8 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
   const [savedGoals, setSavedGoals] = useState<MonthlyGoals>(() => loadMonthlyGoals(storage));
   const [monthlyBudgets, setMonthlyBudgets] = useState<MonthlyBudgets>(() => loadMonthlyBudgets(storage));
   const [excludedCategories, setExcludedCategories] = useState<Category[]>(() => loadExcludedCategories(storage));
+  // 서버에 저장된 일정의 임시 id → 서버 id
+  const [savedEventIds, setSavedEventIds] = useState<Record<string, string>>({});
   const [onboarded, setOnboarded] = useState<boolean>(() => loadOnboarded(storage));
 
   const [serverConfigured, setServerConfigured] = useState(false);
@@ -462,6 +466,8 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
             });
             dataRef.current = apply(dataRef.current);
             setData(apply);
+            // 임시 id로 이미 열어 둔 상세 화면이나 링크가 일정을 계속 찾을 수 있게 기억한다
+            setSavedEventIds((prev) => ({ ...prev, [op.tempId]: created.id }));
             // 남은 대기열에 이 임시 id를 쓰는 수정·삭제·연결 지출이 있으면 확정된 서버 id로 바꾼다
             const rewritten = rewriteTempIdInQueue(
               queueRef.current.map((e) => e.op),
@@ -1055,6 +1061,11 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     [enqueueAndFlush, randomUUID],
   );
 
+  const findEvent = useCallback(
+    (id: string) => data.events.find((e) => e.id === id || e.id === savedEventIds[id]),
+    [data.events, savedEventIds],
+  );
+
   const updateEvent = useCallback(
     (id: string, patch: UpdateEventPatch) => {
       const apply = (prev: AppData): AppData => ({
@@ -1439,6 +1450,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       onboarded,
       auth,
       addEvent,
+      findEvent,
       updateEvent,
       removeEvent,
       addTransaction,
@@ -1473,6 +1485,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       onboarded,
       auth,
       addEvent,
+      findEvent,
       updateEvent,
       removeEvent,
       addTransaction,

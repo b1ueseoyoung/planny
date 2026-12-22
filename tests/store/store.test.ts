@@ -231,6 +231,27 @@ test("일정을 추가하면 연결된 지출의 일정 id도 서버 id로 바�
   await app.unmount();
 });
 
+test("서버에 저장돼 id가 바뀐 일정도 처음 받은 임시 id로 찾아요", async () => {
+  const id = "55555555-5555-4555-8555-555555555555";
+  const reply = deferred<void>();
+  const app = await mountLoggedIn({
+    "POST /api/events": async (body) => {
+      await reply.promise;
+      return { status: 201, body: { ...(body as object), id } };
+    },
+  });
+  const event = await app.run((s) => s.addEvent(prediction, "mock"));
+  assert.equal(app.store.findEvent(event.id)?.id, event.id);
+  await app.run(() => reply.resolve());
+  assert.equal(app.store.findEvent(event.id)?.id, id);
+  assert.equal(app.store.findEvent(id)?.id, id);
+
+  await app.run((s) => s.removeEvent(id));
+  assert.equal(app.store.findEvent(event.id), undefined);
+  assert.equal(app.store.findEvent("evt_unknown"), undefined);
+  await app.unmount();
+});
+
 test("저장에 실패해도 기기의 기록은 남고 이유를 알려요", async () => {
   const cases = [
     [{ status: 400, body: { detail: "금액이 커요" } }, "금액이 커요"],
