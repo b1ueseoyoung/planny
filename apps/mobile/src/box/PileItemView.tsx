@@ -35,9 +35,13 @@ export const PileItemView = memo(function PileItemView({
   const { colors, resolvedTheme } = useAppTheme();
   const pop = useAnimatedValue(0);
   const lift = useAnimatedValue(0);
-  const { width, height, kind, object, frames } = item;
+  const { width, height, kind, object, frames, x, y, angle } = item;
 
   const transform = useMemo(() => {
+    // 움직임을 줄인 기기에서는 시계를 쓰지 않고 멈춘 자리에 바로 그린다
+    if (reduceMotion) {
+      return [{ translateX: x - width / 2 }, { translateY: y - height / 2 }, { rotate: `${angle.toFixed(4)}rad` }];
+    }
     const time = frames.map((f) => f.t);
     const track = (pick: (f: PileFrame) => number) =>
       clock.interpolate({ inputRange: time, outputRange: frames.map(pick), extrapolate: "clamp" });
@@ -55,14 +59,14 @@ export const PileItemView = memo(function PileItemView({
         }),
       },
     ];
-  }, [clock, frames, height, width]);
+  }, [angle, clock, frames, height, reduceMotion, width, x, y]);
 
   useEffect(() => {
-    if (kind !== "left") return;
+    if (kind !== "left" || reduceMotion) return;
     const animation = Animated.timing(pop, {
       toValue: eaten ? 1 : 0,
-      duration: reduceMotion ? 0 : eaten ? 850 : 280,
-      delay: reduceMotion || !eaten ? 0 : order * 110,
+      duration: eaten ? 850 : 280,
+      delay: eaten ? order * 110 : 0,
       easing: eaten ? Easing.linear : Easing.out(Easing.quad),
       useNativeDriver: true,
     });
@@ -71,6 +75,7 @@ export const PileItemView = memo(function PileItemView({
   }, [eaten, kind, order, pop, reduceMotion]);
 
   useEffect(() => {
+    if (reduceMotion) return;
     const animation = Animated.spring(lift, {
       toValue: selected ? 1 : 0,
       friction: 5,
@@ -79,13 +84,16 @@ export const PileItemView = memo(function PileItemView({
     });
     animation.start();
     return () => animation.stop();
-  }, [lift, selected]);
+  }, [lift, reduceMotion, selected]);
 
-  const scale = lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
+  const liftScale = lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
+  const scale = reduceMotion ? (selected ? 1.12 : 1) : liftScale;
   const box = { width, height };
 
   if (kind === "left") {
     const image = object === "coffee" ? "coffee" : "chicken";
+    const outline = pop.interpolate({ inputRange: [0, 0.07, 0.2, 1], outputRange: [1, 1, 0, 0] });
+    const real = pop.interpolate({ inputRange: [0, 0.16, 1], outputRange: [0, 1, 1] });
     return (
       <Animated.View style={[styles.item, box, { transform }]}>
         <Animated.Image
@@ -95,7 +103,7 @@ export const PileItemView = memo(function PileItemView({
           style={[
             styles.layer,
             box,
-            { opacity: pop.interpolate({ inputRange: [0, 0.07, 0.2, 1], outputRange: [1, 1, 0, 0] }), transform: [{ scale }] },
+            { opacity: reduceMotion ? Number(!eaten) : outline, transform: [{ scale }] },
           ]}
         />
         <Animated.Image
@@ -105,11 +113,14 @@ export const PileItemView = memo(function PileItemView({
             styles.layer,
             box,
             {
-              opacity: pop.interpolate({ inputRange: [0, 0.16, 1], outputRange: [0, 1, 1] }),
-              transform: [
-                { scaleX: pop.interpolate({ inputRange: POP.time, outputRange: POP.x }) },
-                { scaleY: pop.interpolate({ inputRange: POP.time, outputRange: POP.y }) },
-              ],
+              opacity: reduceMotion ? Number(eaten) : real,
+              transform: reduceMotion
+                ? [{ scale }]
+                : [
+                    { scaleX: pop.interpolate({ inputRange: POP.time, outputRange: POP.x }) },
+                    { scaleY: pop.interpolate({ inputRange: POP.time, outputRange: POP.y }) },
+                    { scale },
+                  ],
             },
           ]}
         />
