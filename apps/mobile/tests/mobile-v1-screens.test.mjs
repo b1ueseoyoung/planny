@@ -56,7 +56,7 @@ test("비로그인 사용자는 네트워크 호출 없이 기기 안에서 규�
   assert.equal(res.source, "mock");
   assert.ok(res.prediction.items.length > 0);
   assert.ok(predictionTotal(res.prediction) > 0);
-  assert.match(res.notice ?? "", /로그인하면 AI 예측/);
+  assert.match(res.notice ?? "", /로그인하면 AI가 예상해요/);
 });
 
 test("로그인 사용자는 Bearer 토큰으로 AI 예측을 요청하고, 401이면 1회 갱신 후 다시 시도해요", async () => {

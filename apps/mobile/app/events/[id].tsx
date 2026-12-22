@@ -1,40 +1,25 @@
 // 일정 상세: 이 일정에 들 돈과 실제로 쓴 돈을 물건으로 보여 주고, 아래에서 고친다.
-import { Ionicons } from "@expo/vector-icons";
-import { CATEGORY_LABEL, EVENT_TYPE_LABEL } from "@planny/core/categories";
+import { EVENT_TYPE_LABEL } from "@planny/core/categories";
 import { addDays, dayLineKo, formatDateKo, formatRangeKo, isSupportedDate } from "@planny/core/date";
 import { formatWon } from "@planny/core/format";
 import { tangibleLabel } from "@planny/core/home-summary";
 import { objectForEvent, objectForSpend } from "@planny/core/month-box";
-import {
-  CATEGORIES,
-  EVENT_TYPES,
-  type CalendarEvent,
-  type Category,
-  type EventType,
-  type PredictedItem,
-  type Transaction,
-} from "@planny/core/types";
+import type { CalendarEvent, Transaction } from "@planny/core/types";
 import { useAppData } from "@planny/store";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { ObjectImage } from "@/box/ObjectImage";
 import { ObjectRow } from "@/box/ObjectRow";
 import { AppText } from "@/components/AppText";
 import { DisplayText } from "@/components/DisplayText";
+import { cleanDraft, EventInfoFields, EventItemFields, type EventDraft } from "@/components/EventFields";
 import { ExpenseEditorModal, type ExpenseDraft } from "@/components/ExpenseEditorModal";
 import { FormScreen } from "@/components/FormScreen";
-import { Chip, Field, Input, WideButton } from "@/components/form";
+import { WideButton } from "@/components/form";
 import { BOTTOM_INSET } from "@/theme/insets";
 import { useAppTheme } from "@/theme/ThemeProvider";
 
-const MAX_AMOUNT = 100_000_000;
 /** 이 무렵에 쓴 돈은 먼저 이만큼만 보여 준다 */
 const CANDIDATES = 4;
 
@@ -74,14 +59,14 @@ function EventDetailEditor({ event }: { event: CalendarEvent }) {
   const { colors } = useAppTheme();
   const router = useRouter();
 
-  const [title, setTitle] = useState(event.title);
-  const [startDate, setStartDate] = useState(event.startDate);
-  const [endDate, setEndDate] = useState(event.endDate);
-  const [eventType, setEventType] = useState<EventType>(event.eventType);
-  const [location, setLocation] = useState(event.location ?? "");
-  const [items, setItems] = useState<PredictedItem[]>(() =>
-    event.prediction ? event.prediction.items.map((item) => ({ ...item })) : [],
-  );
+  const [draft, setDraft] = useState<EventDraft>(() => ({
+    title: event.title,
+    startDate: event.startDate,
+    endDate: event.endDate,
+    eventType: event.eventType,
+    location: event.location ?? "",
+    items: event.prediction?.items ?? [],
+  }));
   const [editing, setEditing] = useState(false);
   const [allCandidates, setAllCandidates] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
@@ -113,60 +98,31 @@ function EventDetailEditor({ event }: { event: CalendarEvent }) {
   const past = event.endDate < today;
   const cost = costText(predictedTotal, actualTotal, past);
   const tips = past ? [] : (event.prediction?.savingTips ?? []).filter((tip) => tip.amount > 0);
-  const draftTotal = items.reduce((sum, item) => sum + item.amount, 0);
 
-  const dateValid = isSupportedDate(startDate) && isSupportedDate(endDate) && endDate >= startDate;
-  const canSave = title.trim().length > 0 && dateValid;
+  const dateValid =
+    isSupportedDate(draft.startDate) && isSupportedDate(draft.endDate) && draft.endDate >= draft.startDate;
+  const canSave = draft.title.trim().length > 0 && dateValid;
 
-  const updateItem = (index: number, patch: Partial<PredictedItem>) => {
+  const change = (patch: Partial<EventDraft>) => {
     setSavedMessage(null);
-    setItems((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
-  };
-
-  const addItem = () => {
-    setSavedMessage(null);
-    setItems((prev) => [...prev, { category: "meal", label: "새 항목", amount: 0 }]);
-  };
-
-  const removeItem = (index: number) => {
-    setSavedMessage(null);
-    setItems((prev) => prev.filter((_, i) => i !== index));
+    setDraft((prev) => ({ ...prev, ...patch }));
   };
 
   const handleSave = () => {
     if (!canSave) return;
-    const cleanTitle = title.trim().slice(0, 200);
-    const cleanLocation = location.trim() ? location.trim().slice(0, 100) : null;
-    const cleanItems = items
-      .filter((item) => item.label.trim().length > 0)
-      .map((item) => ({
-        category: item.category,
-        label: item.label.trim().slice(0, 60),
-        amount: Math.max(0, Math.min(Math.round(item.amount), MAX_AMOUNT)),
-      }));
-
-    const nextPrediction =
-      event.prediction || cleanItems.length > 0
-        ? {
-            title: cleanTitle,
-            startDate,
-            endDate,
-            eventType,
-            location: cleanLocation,
-            people: event.people ?? [],
-            items: cleanItems,
-            reasons: event.prediction?.reasons ?? [],
-            savingTips: event.prediction?.savingTips ?? [],
-          }
-        : null;
-
+    const { items, ...info } = cleanDraft(draft);
     updateEvent(event.id, {
-      title: cleanTitle,
-      startDate,
-      endDate,
-      eventType,
-      location: cleanLocation,
-      prediction: nextPrediction,
+      ...info,
+      prediction:
+        event.prediction || items.length > 0
+          ? {
+              ...info,
+              people: event.people ?? [],
+              items,
+              reasons: event.prediction?.reasons ?? [],
+              savingTips: event.prediction?.savingTips ?? [],
+            }
+          : null,
     });
     setSavedMessage("바꾼 내용을 저장했어요");
   };
@@ -189,11 +145,11 @@ function EventDetailEditor({ event }: { event: CalendarEvent }) {
     );
   };
 
-  const handleSaveExpense = (draft: ExpenseDraft) => {
+  const handleSaveExpense = (expense: ExpenseDraft) => {
     if (editingTx) {
-      updateTransaction(editingTx.id, draft);
+      updateTransaction(editingTx.id, expense);
     } else {
-      addTransaction({ ...draft, eventId: event.id });
+      addTransaction({ ...expense, eventId: event.id });
     }
     setEditingTx(null);
   };
@@ -340,85 +296,8 @@ function EventDetailEditor({ event }: { event: CalendarEvent }) {
 
           {editing && (
             <>
-              <Field label="제목">
-                <Input
-                  value={title}
-                  onChangeText={(v) => {
-                    setSavedMessage(null);
-                    setTitle(v);
-                  }}
-                />
-              </Field>
-
-              <View style={styles.editRow}>
-                <Field label="시작하는 날" style={styles.flex}>
-                  <Input
-                    value={startDate}
-                    onChangeText={(v) => {
-                      setSavedMessage(null);
-                      setStartDate(v);
-                    }}
-                    autoCapitalize="none"
-                  />
-                </Field>
-                <Field label="끝나는 날" style={styles.flex}>
-                  <Input
-                    value={endDate}
-                    onChangeText={(v) => {
-                      setSavedMessage(null);
-                      setEndDate(v);
-                    }}
-                    autoCapitalize="none"
-                  />
-                </Field>
-              </View>
-
-              <Field label="장소 (선택)">
-                <Input
-                  value={location}
-                  onChangeText={(v) => {
-                    setSavedMessage(null);
-                    setLocation(v);
-                  }}
-                  placeholder="예: 성수동"
-                />
-              </Field>
-
-              <Field label="일정 종류">
-                <View style={styles.chips}>
-                  {EVENT_TYPES.map((type) => (
-                    <Chip
-                      key={type}
-                      label={EVENT_TYPE_LABEL[type]}
-                      active={eventType === type}
-                      onPress={() => {
-                        setSavedMessage(null);
-                        setEventType(type);
-                      }}
-                    />
-                  ))}
-                </View>
-              </Field>
-
-              <View style={styles.itemsTitle}>
-                <AppText weight="medium" size={14} tone="ink-2">
-                  예상 항목, 모두 {formatWon(draftTotal)}
-                </AppText>
-                <Pressable onPress={addItem} hitSlop={10} accessibilityRole="button">
-                  <AppText weight="bold" size={15} tone="primary">
-                    항목 더하기
-                  </AppText>
-                </Pressable>
-              </View>
-
-              {items.map((item, idx) => (
-                <PredictedItemFields
-                  key={idx}
-                  item={item}
-                  onChange={(patch) => updateItem(idx, patch)}
-                  onRemove={() => removeItem(idx)}
-                />
-              ))}
+              <EventInfoFields draft={draft} onChange={change} />
+              <EventItemFields draft={draft} onChange={change} />
 
               {!dateValid && (
                 <AppText size={15} tone="critical">
@@ -516,48 +395,6 @@ function SpendRow({
   );
 }
 
-function PredictedItemFields({
-  item,
-  onChange,
-  onRemove,
-}: {
-  item: PredictedItem;
-  onChange: (patch: Partial<PredictedItem>) => void;
-  onRemove: () => void;
-}) {
-  const { colors } = useAppTheme();
-  return (
-    <View style={[styles.itemBox, { backgroundColor: colors["surface-2"] }]}>
-      <View style={styles.itemRow}>
-        <ObjectImage object={objectForSpend(item.category, item.label)} size={40} />
-        <Input raised value={item.label} onChangeText={(label) => onChange({ label })} style={styles.itemLabel} />
-        <Input
-          raised
-          value={String(item.amount)}
-          onChangeText={(v) => onChange({ amount: Number(v.replace(/[^0-9]/g, "")) || 0 })}
-          keyboardType="number-pad"
-          accessibilityLabel={`${item.label} 금액`}
-          style={styles.itemAmount}
-        />
-        <Pressable onPress={onRemove} hitSlop={10} accessibilityRole="button" accessibilityLabel={`${item.label} 빼기`}>
-          <Ionicons name="close" size={20} color={colors["ink-2"]} />
-        </Pressable>
-      </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.itemChips}>
-        {CATEGORIES.map((category: Category) => (
-          <Chip
-            key={category}
-            raised
-            label={CATEGORY_LABEL[category]}
-            active={item.category === category}
-            onPress={() => onChange({ category })}
-          />
-        ))}
-      </ScrollView>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   missing: { flex: 1, justifyContent: "center", paddingHorizontal: 22, gap: 6 },
@@ -577,11 +414,4 @@ const styles = StyleSheet.create({
   spendRow: { flexDirection: "row", alignItems: "center", gap: 16 },
   spendInfo: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
   editRow: { flexDirection: "row", gap: 10 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  itemsTitle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 },
-  itemBox: { borderRadius: 10, paddingVertical: 12, gap: 10 },
-  itemRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12 },
-  itemLabel: { flex: 1.2 },
-  itemAmount: { flex: 1, textAlign: "right" },
-  itemChips: { gap: 6, paddingHorizontal: 12 },
 });

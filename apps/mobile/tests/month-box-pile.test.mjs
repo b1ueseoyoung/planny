@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { computeMonthForecast } from "@planny/core/forecast";
 import { createMockData } from "@planny/core/mock-data";
-import { BOX_OBJECTS, buildMonthBox } from "@planny/core/month-box";
-import { areaPerWon, itemAt, itemSize, pileTop, simplify, stackItems, stackNow } from "../src/box/pile.ts";
+import { BOX_OBJECTS, buildMonthBox, planEventDrop } from "@planny/core/month-box";
+import { areaPerWon, itemAt, itemSize, makeRoom, pileTop, simplify, stackItems, stackNow } from "../src/box/pile.ts";
 import { OBJECT_SHAPES } from "../src/box/object-shapes.ts";
 
 const SIZE = { width: 393, height: 460 };
@@ -152,4 +152,42 @@ test("이미 쌓인 물건 위에 새 물건만 떨어뜨릴 수 있다", () => 
   const moved = resting.map((r) => Math.hypot(...["x", "y"].map((k) => items.find((i) => i.id === r.id)[k] - r[k])));
   assert.ok(moved.sort((a, b) => a - b)[Math.floor(moved.length / 2)] < 12, "아래 물건은 거의 그대로다");
   assert.ok(items.at(-1).y < SIZE.height * 0.6, "새 물건은 위쪽에 얹힌다");
+});
+
+test("새 일정은 쌓인 상자에 하나만 떨어지고, 돈이 남으면 예산 선을 넘지 않는다", () => {
+  const size = { width: 411, height: 280 };
+  for (const [day, budget, amount] of [
+    ["2026-12-03", 1_200_000, 150_000],
+    ["2026-12-10", 1_600_000, 400_000],
+    ["2026-12-17", 1_200_000, 30_000],
+    ["2026-12-23", 1_200_000, 61_000],
+    ["2026-12-23", 5_000_000, 400_000],
+  ]) {
+    const { box: before, input } = boxFor(day, budget, size);
+    const data = { ...createMockData(day), budget };
+    const extraEvent = {
+      title: "회사 회식",
+      startDate: "2026-12-30",
+      endDate: "2026-12-30",
+      eventType: "work",
+      location: null,
+      people: [],
+      items: [{ category: "meal", label: "회식비", amount }],
+      reasons: [],
+      savingTips: [],
+    };
+    const forecast = computeMonthForecast(data, "2026-12", day, { extraEvent });
+    const plan = planEventDrop(before, buildMonthBox(data, forecast, day, { extraEvent }));
+    const base = stackNow(input);
+    const [event] = plan.falling;
+    const span = itemSize(event.object, event.weight, base.areaPerWon).width;
+    const { resting, leaving } = makeRoom(base.items, plan.keepLeft, span, size.width);
+    const pile = stackNow({ size, areaPerWon: base.areaPerWon, falling: plan.falling, resting });
+    const place = `${day} ${budget} ${amount}`;
+    assert.ok(leaving.every((i) => i.kind === "left"), place);
+    assert.equal(resting.filter((i) => i.kind === "left").length, plan.keepLeft, place);
+    assert.equal(pile.items.length, resting.length + plan.falling.length, place);
+    assert.ok(pileTop(pile.items) > -12, `${place} 맨 위 ${pileTop(pile.items).toFixed(0)}`);
+    assert.ok(pile.duration < 4, `${place} ${pile.duration.toFixed(1)}초`);
+  }
 });

@@ -6,6 +6,8 @@ import { OBJECT_SHAPES } from "./object-shapes";
 
 const { Bodies, Body, Composite, Engine, Vertices } = Matter;
 
+type Point = [number, number];
+
 export interface PileSize {
   width: number;
   height: number;
@@ -76,12 +78,15 @@ export function areaPerWon(size: PileSize, capacity: number, weights: number): n
 
 /** 쌓인 물건 가운데 가장 높은 곳 (0이 예산 선, 위로 갈수록 음수) */
 export function pileTop(items: PlacedItem[]): number {
-  return Math.min(
-    ...items.flatMap(({ object, width, y, angle }) => {
-      const { hull, width: base } = OBJECT_SHAPES[object];
-      return hull.map(([px, py]) => y + ((Math.sin(angle) * px + Math.cos(angle) * py) * width) / base);
-    }),
-  );
+  return Math.min(...items.flatMap((item) => outline(item).map(([, y]) => y)));
+}
+
+/** 놓인 물건 겉모양의 꼭짓점 */
+function outline({ object, width, x, y, angle }: PlacedItem): Point[] {
+  const { hull, width: base } = OBJECT_SHAPES[object];
+  const scale = width / base;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  return hull.map(([px, py]) => [x + (cos * px - sin * py) * scale, y + (sin * px + cos * py) * scale]);
 }
 
 export function itemSize(object: BoxObject, weight: number, perWon: number): PileSize {
@@ -174,6 +179,8 @@ function toImagePosition(body: Matter.Body, offset: { x: number; y: number }) {
 const OVER_TOP = 12;
 /** 예산 안인 상자에서 맨 위 물건과 예산 선 사이. 설명 한 줄이 들어갈 만큼 비운다 */
 const UNDER_TOP = 36;
+/** 예산 안인 상자에서 물건이 이보다 위로 올라오면 넘친 것처럼 보인다 */
+const SAFE_TOP = 6;
 
 /**
  * 쌓기를 조금씩 진행한다. 한 번에 돌리면 휴대폰 화면이 멈추므로, 부르는 쪽이 next()를 나눠 부른다.
@@ -193,6 +200,11 @@ export function* stackItems(input: PileInput): Generator<void, Pile> {
       }
       grow = 1 + (grow - 1) / 2;
     }
+  }
+  // 예산 안인데 물건이 선을 넘으면 넘친 것처럼 보여서 조금씩 줄여 다시 쌓는다
+  for (let i = 0; i < 4 && !input.over && !input.resting && pileTop(pile.items) < SAFE_TOP; i++) {
+    perWon *= Math.min(0.96, (height - SAFE_TOP) / (height - pileTop(pile.items)));
+    pile = yield* stackOnce({ ...input, areaPerWon: perWon });
   }
   // 넘친 상자인데 선에 못 미치면 넘을 때까지 키운다
   for (let i = 0; i < 4 && input.over && pileTop(pile.items) > -OVER_TOP / 2; i++) {
@@ -279,6 +291,7 @@ function* stackOnce({ size, areaPerWon: perWon, falling, resting = [] }: PileInp
     } else {
       for (let i = 0; i < 6 && Math.abs(x - lastX) < Math.min(95, span / 3); i++) x = margin + random() * span;
     }
+    if (resting.length > 0 && item.kind === "event") x = lowestSpot(all.map(settledShape), box.width, width).x;
     lastX = x;
     const upright = item.kind === "left" || item.kind === "event";
     const angle = upright ? 0 : (random() - 0.5) * 1.2;
@@ -292,7 +305,8 @@ function* stackOnce({ size, areaPerWon: perWon, falling, resting = [] }: PileInp
     if (item.kind === "event") Body.setInertia(added.body, added.body.inertia * 12);
     Body.setVelocity(added.body, { x: 0, y: 12 });
     if (!upright) Body.setAngularVelocity(added.body, (random() - 0.5) * 0.08);
-    const gap = dropped < 7 ? 6 : 4;
+    // 이미 쌓인 상자에 떨어뜨릴 때는 앞 물건이 내려앉은 뒤에 다음 자리를 고른다
+    const gap = resting.length > 0 && item.kind === "event" ? 26 : dropped < 7 ? 6 : 4;
     const next = falling[dropped + 1];
     // 쓴 돈이 다 떨어지면 잠깐 쉬었다가 앞으로 쓸 돈이 떨어진다
     const pause = item.kind === "spent" && next && next.kind !== "spent" ? 26 : 0;
@@ -320,6 +334,62 @@ function* stackOnce({ size, areaPerWon: perWon, falling, resting = [] }: PileInp
     return { ...s.item, x: last.x, y: last.y, angle: last.angle, frames };
   });
   return { items, duration: step / 60 / playback, areaPerWon: perWon };
+}
+
+/**
+ * 점선 물건을 덜어 내 새 물건이 떨어질 자리를 만든다.
+ * 나란히 있는 것끼리 빼 봐서, 폭이 span인 물건이 가장 깊이 들어가는 쪽을 고른다.
+ */
+export function makeRoom<T extends PlacedItem>(
+  placed: T[],
+  keepLeft: number,
+  span: number,
+  width: number,
+): { resting: T[]; leaving: T[] } {
+  const left = placed.filter((i) => i.kind === "left").sort((a, b) => a.x - b.x);
+  const count = left.length - Math.max(0, keepLeft);
+  if (count <= 0) return { resting: placed, leaving: [] };
+  const shapes = new Map(placed.map((i) => [i, outline(i)]));
+  let best: { depth: number; resting: T[]; leaving: T[] } | null = null;
+  for (let i = 0; i + count <= left.length; i++) {
+    const leaving = left.slice(i, i + count);
+    const resting = placed.filter((item) => !leaving.includes(item));
+    const depth = lowestSpot(resting.map((item) => shapes.get(item)!), span, width).y;
+    if (!best || depth > best.depth) best = { depth, resting, leaving };
+  }
+  return best!;
+}
+
+function settledShape({ body }: Simulated): Point[] {
+  return body.vertices.map((v) => [v.x, v.y]);
+}
+
+/** 폭이 span인 물건이 가장 깊이 내려앉을 수 있는 곳의 가운데 x와 그 높이 */
+function lowestSpot(shapes: Point[][], span: number, width: number): { x: number; y: number } {
+  const COLUMN = 6;
+  const tops = Array.from({ length: Math.ceil(width / COLUMN) }, (_, i) => {
+    const x = (i + 0.5) * COLUMN;
+    return Math.min(Infinity, ...shapes.map((shape) => topAt(shape, x)));
+  });
+  const reach = Math.ceil(span / COLUMN);
+  let best = { x: width / 2, y: -Infinity };
+  for (let i = 0; i + reach <= tops.length; i++) {
+    const y = Math.min(...tops.slice(i, i + reach));
+    if (y > best.y) best = { x: (i + reach / 2) * COLUMN, y };
+  }
+  return best;
+}
+
+/** 볼록한 모양이 세로줄 x와 만나는 가장 높은 곳. 안 만나면 Infinity */
+function topAt(shape: Point[], x: number): number {
+  let top = Infinity;
+  shape.forEach(([ax, ay], i) => {
+    const [bx, by] = shape[(i + 1) % shape.length];
+    if ((ax <= x && x <= bx) || (bx <= x && x <= ax)) {
+      top = Math.min(top, ax === bx ? Math.min(ay, by) : ay + ((by - ay) * (x - ax)) / (bx - ax));
+    }
+  });
+  return top;
 }
 
 /** 한 번에 끝까지 계산한다 (시험, 움직임 줄이기) */
