@@ -12,6 +12,9 @@ Expo SDK 58 + Expo Router 기반 iOS · Android 앱입니다. 웹(`src/`)과 별
 | 달력 | 월·주 달력, 하루 지출과 일정, 다가오는 지출 | `app/(tabs)/calendar.tsx` |
 | 일정 넣기 | 일정을 넣으면 예상 금액과 예산 영향을 먼저 보여 줘요 | `app/(tabs)/add.tsx` |
 | 설정 | 예산, 테마, 계정, 데이터 | `app/(tabs)/settings.tsx` |
+| (일정 상세) | 이 일정에 들 돈과 쓴 돈을 물건으로 보고, 지출을 넣거나 빼고, 일정을 고쳐요 | `app/events/[id].tsx` |
+
+![달력 탭, 하루 보기, 일정 상세, 지난 일정(밝은 테마)](../../docs/images/app-calendar-event.jpg)
 
 ### 이번 달 상자는 이렇게 쌓여요
 
