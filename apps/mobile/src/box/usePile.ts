@@ -24,10 +24,10 @@ export interface PileRequest {
 export interface PileResult {
   key: string;
   pile: Pile;
-  perWon: number;
 }
 
-export function usePile({ size, capacity, items, resting, perWon, over = false, enabled = true }: PileRequest): PileResult | null {
+export function usePile(options: PileRequest): PileResult | null {
+  const { size, capacity, items, resting, perWon, over = false, enabled = true } = options;
   const [result, setResult] = useState<PileResult | null>(null);
 
   const request = useMemo(() => {
@@ -43,19 +43,19 @@ export function usePile({ size, capacity, items, resting, perWon, over = false, 
       resting?.map((i) => i.id).join(",") ?? "",
       items.map((i) => `${i.id}:${i.object}:${Math.round(i.weight)}`).join(","),
     ].join("|");
-    return { key, input, scale };
+    return { key, input };
   }, [capacity, items, over, perWon, resting, size]);
 
   useEffect(() => {
     if (!enabled || !request) return;
-    const { key, input, scale } = request;
+    const { key, input } = request;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const finish = (pile: Pile) => {
       cache.delete(key);
       cache.set(key, pile);
       if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
-      setResult({ key, pile, perWon: scale });
+      setResult({ key, pile });
     };
 
     const saved = cache.get(key);

@@ -42,7 +42,7 @@ export interface MonthBoxViewProps {
 }
 
 /** 예산을 넘겼을 때 선 위로 보여 줄 높이 */
-const OVERFLOW = 24;
+const OVERFLOW = 28;
 
 export function MonthBoxView({
   items,
@@ -80,9 +80,8 @@ export function MonthBoxView({
     if (!result || played.current === result.key) return;
     played.current = result.key;
     const { duration } = result.pile;
-    onPlaced?.({ items: result.pile.items, perWon: result.perWon });
+    onPlaced?.({ items: result.pile.items, perWon: result.pile.areaPerWon });
     if (reduceMotion) {
-      clock.setValue(duration);
       onStackedChange?.(true);
       return;
     }
@@ -143,6 +142,15 @@ export function MonthBoxView({
             />
           ))}
         </View>
+        {/* 선 위로 넘친 물건이 문구 바로 밑에서 뚝 잘리지 않고 흐려지게 */}
+        {over && (
+          <View
+            style={[
+              styles.fade,
+              { height: overflow, backgroundImage: `linear-gradient(to bottom, ${colors.page}, ${colors.page}00)` },
+            ]}
+          />
+        )}
       </View>
     </Pressable>
   );
@@ -151,5 +159,6 @@ export function MonthBoxView({
 const styles = StyleSheet.create({
   box: { flex: 1 },
   clip: { position: "absolute", left: 0, right: 0, bottom: 0, overflow: "hidden" },
+  fade: { position: "absolute", left: 0, right: 0, top: 0 },
   stage: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });

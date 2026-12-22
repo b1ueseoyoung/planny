@@ -54,6 +54,7 @@ test("예산 안이면 물건이 예산 선 아래에 다 들어가고, 넘기�
     for (const day of DAYS) {
       const under = pileTop(stackNow(boxFor(day, 1_200_000, size).input).items);
       assert.ok(under > 0, `${day} ${size.height} 예산 안인데 ${under.toFixed(0)}`);
+      assert.ok(under < size.height * 0.24, `${day} ${size.height} 위가 너무 빔 ${under.toFixed(0)}`);
       const data = boxFor(day, 1_200_000, size).box;
       const over = boxFor(day, 1_200_000 - data.balance - 20_000, size);
       assert.equal(over.box.balance, -20_000);

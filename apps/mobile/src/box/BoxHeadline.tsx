@@ -64,7 +64,8 @@ export function BoxHeadline({ messages, index, onNext, over }: BoxHeadlineProps)
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 22, paddingTop: 12 },
+  // 예산을 넘긴 물건이 선 위로 올라와도 문구가 늘 앞에 보이게 한다
+  wrap: { paddingHorizontal: 22, paddingTop: 12, zIndex: 1 },
   main: { marginTop: 2 },
   dots: { flexDirection: "row", justifyContent: "flex-end", gap: 7, height: 7, marginTop: 6, marginBottom: 14 },
   dot: { width: 7, height: 7, borderRadius: 4 },

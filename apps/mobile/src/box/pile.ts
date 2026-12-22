@@ -42,6 +42,8 @@ export interface Pile {
   items: PiledItem[];
   /** 전체 길이(초) */
   duration: number;
+  /** 실제로 쌓을 때 쓴 크기 기준 (금액 1원이 차지하는 넓이) */
+  areaPerWon: number;
 }
 
 export interface PileInput {
@@ -170,6 +172,8 @@ function toImagePosition(body: Matter.Body, offset: { x: number; y: number }) {
 
 /** 예산을 넘긴 상자에서 물건이 선 위로 올라올 높이 */
 const OVER_TOP = 12;
+/** 예산 안인 상자에서 맨 위 물건과 예산 선 사이. 설명 한 줄이 들어갈 만큼 비운다 */
+const UNDER_TOP = 36;
 
 /**
  * 쌓기를 조금씩 진행한다. 한 번에 돌리면 휴대폰 화면이 멈추므로, 부르는 쪽이 next()를 나눠 부른다.
@@ -177,9 +181,21 @@ const OVER_TOP = 12;
 export function* stackItems(input: PileInput): Generator<void, Pile> {
   let pile = yield* stackOnce(input);
   let { areaPerWon: perWon } = input;
-  // 물건 사이 틈은 달마다 달라서, 넘친 상자인데 선에 못 미치면 그만큼 키워서 다시 쌓는다
+  const { height } = input.size;
+  // 물건 사이 틈은 달마다 다르다. 예산만큼 채웠는데 위가 많이 비면 돈이 더 남은 것처럼 보여서 키워서 다시 쌓는다
+  if (!input.over && !input.resting && pileTop(pile.items) > UNDER_TOP + height * 0.06) {
+    let grow = Math.min(1.35, (height - UNDER_TOP) / (height - pileTop(pile.items)));
+    for (let i = 0; i < 2; i++) {
+      const next = yield* stackOnce({ ...input, areaPerWon: perWon * grow });
+      if (pileTop(next.items) >= UNDER_TOP * 0.75) {
+        pile = next;
+        break;
+      }
+      grow = 1 + (grow - 1) / 2;
+    }
+  }
+  // 넘친 상자인데 선에 못 미치면 넘을 때까지 키운다
   for (let i = 0; i < 4 && input.over && pileTop(pile.items) > -OVER_TOP / 2; i++) {
-    const { height } = input.size;
     perWon *= Math.min(1.35, Math.max(1.04, (height + OVER_TOP) / (height - pileTop(pile.items))));
     pile = yield* stackOnce({ ...input, areaPerWon: perWon });
   }
@@ -303,7 +319,7 @@ function* stackOnce({ size, areaPerWon: perWon, falling, resting = [] }: PileInp
     const frames = simplify(s.frames).map((f) => ({ ...f, t: f.t / playback }));
     return { ...s.item, x: last.x, y: last.y, angle: last.angle, frames };
   });
-  return { items, duration: step / 60 / playback };
+  return { items, duration: step / 60 / playback, areaPerWon: perWon };
 }
 
 /** 한 번에 끝까지 계산한다 (시험, 움직임 줄이기) */
