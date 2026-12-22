@@ -27,6 +27,7 @@
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
+    "matter-js": "0.20.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
@@ -35,6 +36,7 @@
     "react-native-screens": "~4.31.0"
   },
   "devDependencies": {
+    "@types/matter-js": "^0.20.2",
     "@types/react": "~19.3.0",
     "eslint": "^9.39.2",
     "eslint-config-expo": "~58.0.4",
