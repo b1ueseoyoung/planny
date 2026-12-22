@@ -34,11 +34,11 @@ const MAX_AMOUNT = 100_000_000;
 
 export default function EventDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data } = useAppData();
+  const { findEvent } = useAppData();
   const { colors } = useAppTheme();
   const router = useRouter();
 
-  const event = data.events.find((e) => e.id === id);
+  const event = findEvent(id);
 
   if (!event) {
     return (
@@ -63,7 +63,8 @@ export default function EventDetailScreen() {
     );
   }
 
-  return <EventDetailEditor key={event.id} event={event} />;
+  // 저장이 끝나 event.id가 바뀌어도 입력 중인 내용이 지워지지 않게 주소의 id를 key로 쓴다
+  return <EventDetailEditor key={id} event={event} />;
 }
 
 function EventDetailEditor({ event }: { event: CalendarEvent }) {
