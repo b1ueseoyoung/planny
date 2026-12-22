@@ -82,6 +82,24 @@ PR에서는 GitHub Actions(서버 CI)가 같은 빌드를 돌립니다.
   - Next.js BFF를 거친 요청이 BFF 서버 주소 하나로 묶이지 않도록 두 가지 경로를 지원합니다: ① `PLANNY_AUTH_RATE_LIMIT_BFF_SECRET`(공유 비밀키)을 Spring과 Next 양쪽에 설정하면 Next가 보낸 `X-Planny-Client-Ip`를 상수 시간 비교 후 신뢰합니다. ② `planny.auth.rate-limit.trusted-proxies`에 프록시 IP/CIDR을 넣으면 해당 프록시에서 온 `X-Forwarded-For`를 해석합니다. 그 외 직접 요청의 포워딩 헤더는 무시합니다.
 - 비밀번호 해시는 동시에 계산하는 수를 제한합니다. 차례를 5초(`planny.auth.hash-wait-timeout`) 넘게 기다리면 503과 `Retry-After`로 답합니다.
 
+### 보안 기록
+
+가입, 로그인 성공과 실패, 계정 잠금, 주소별 제한, 리프레시 토큰 재사용을 `security_events` 테이블과 로그에 남깁니다.
+
+- 로그에는 종류(`event.action`), 사용자 id(`user.id`), 기록 id(`event.id`)만 남고, 접속 주소는 DB에만 둡니다. 이메일은 어느 쪽에도 남기지 않아서, 없는 이메일로 로그인한 실패는 사용자 id가 비어 있습니다.
+- 계정 잠금, 주소별 제한, 토큰 재사용은 `WARN`입니다. 알림은 이 셋에 겁니다. 주소별 제한은 집계 창마다 처음 막을 때 한 번만 남깁니다.
+- 90일(`planny.security-events.retention`)이 지난 기록은 매일 새벽 4시 30분에 지우고, 탈퇴하면 그 사용자의 기록도 함께 지웁니다.
+- DB 저장에 실패해도 로그인은 그대로 되고, 오류 로그가 남습니다.
+
+최근 하루 동안 실패가 많은 주소는 이렇게 봅니다.
+
+```sql
+SELECT client_address, count(*) AS failures, count(DISTINCT user_id) AS users
+FROM security_events
+WHERE event_type = 'login_failed' AND occurred_at > now() - interval '1 day'
+GROUP BY client_address ORDER BY failures DESC LIMIT 20;
+```
+
 ### 오류 응답
 
 모든 오류는 RFC 9457 Problem Details(`application/problem+json`)이고, 프론트가 경우를 나눌 수 있게 `code`가 있습니다. 입력값 오류에는 `errors`에 필드 위치와 이유가 들어갑니다.
@@ -143,6 +161,7 @@ src/main/resources/
 | `PLANNY_JWT_KEYS` | JWT 서명 키(JWKS). `./gradlew -q generateJwtKey`로 만들고 비밀 저장소에만 둡니다. 첫 번째 키로 서명하고, 키를 바꿀 때는 새 키를 앞에 두고 예전 키를 뒤에 남깁니다 |
 | `SPRING_PROFILES_ACTIVE` | 컨테이너 이미지는 `prod`로 실행합니다. 트레이스와 메트릭을 보내려면 `prod,otel` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | otel 프로필일 때 트레이스와 메트릭을 보낼 OTLP 수집기 주소 |
+| `PLANNY_SECURITYEVENTS_RETENTION` | 보안 기록 보관 기간. 기본 90일 (예: `30d`) |
 | `PLANNY_AUTH_REFRESHTOKENTTL` 등 | 토큰 유효 기간과 로그인 제한(`planny.auth.*`, `planny.jwt.*`)을 바꿀 때. 환경 변수 이름은 점을 밑줄로 바꾸고 대시를 빼서 씁니다 (예: `PLANNY_AUTH_REFRESHTOKENTTL=7d`) |
 
 `prod` 프로필은 로그를 한 줄짜리 JSON(ECS)으로 남기고, API 문서를 끄고, 서명 키가 없으면 시작하지 않습니다.
