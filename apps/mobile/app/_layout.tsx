@@ -19,9 +19,9 @@ function RootNavigator() {
       <StatusBar style={resolvedTheme === "dark" ? "light" : "dark"} />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: colors.surface },
+          headerStyle: { backgroundColor: colors.page },
           headerTintColor: colors.ink,
-          headerTitleStyle: { fontFamily: FONTS.semibold, fontSize: 16 },
+          headerTitleStyle: { fontFamily: FONTS.bold, fontSize: 17 },
           headerShadowVisible: false,
           contentStyle: { backgroundColor: colors.page },
         }}
@@ -38,8 +38,9 @@ function RootNavigator() {
         <Stack.Screen
           name="events/[id]"
           options={{
-            title: "일정 상세",
-            headerBackTitle: "캘린더",
+            // 제목은 화면 안에 크게 있어서 위쪽 띠에는 비워 둔다
+            title: "",
+            headerBackTitle: "뒤로",
           }}
         />
       </Stack>
