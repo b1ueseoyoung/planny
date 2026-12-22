@@ -1,8 +1,14 @@
-import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import { FONTS } from "@/theme/typography";
+
+const TABS = [
+  { name: "index", title: "상자" },
+  { name: "calendar", title: "달력" },
+  { name: "add", title: "일정 넣기" },
+  { name: "settings", title: "설정" },
+] as const;
 
 export default function TabsLayout() {
   const { colors } = useAppTheme();
@@ -13,61 +19,24 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: colors.page },
-        tabBarActiveTintColor: colors.primary,
+        tabBarActiveTintColor: colors.ink,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.line,
-          borderTopWidth: 1,
-          height: 58 + insets.bottom,
-          paddingTop: 6,
+          backgroundColor: colors.page,
+          borderTopWidth: 0,
+          elevation: 0,
+          height: 50 + Math.max(insets.bottom, 8),
           paddingBottom: Math.max(insets.bottom, 8),
         },
-        tabBarLabelStyle: {
-          fontFamily: FONTS.medium,
-          fontSize: 11,
-        },
+        // 그림 없이 글자만 쓴다. 물건 그림이 가득한 화면이라 아이콘까지 있으면 눈이 갈 곳이 없다
+        tabBarIconStyle: { display: "none" },
+        tabBarLabelStyle: { fontFamily: FONTS.bold, fontSize: 15, lineHeight: 22 },
+        tabBarLabelPosition: "beside-icon",
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: "캘린더",
-          tabBarIcon: ({ focused, size }) => (
-            <Ionicons
-              name={focused ? "calendar" : "calendar-outline"}
-              size={size}
-              color={focused ? colors.primary : colors.muted}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="add"
-        options={{
-          title: "일정 추가",
-          tabBarIcon: ({ focused, size }) => (
-            <Ionicons
-              name={focused ? "add-circle" : "add-circle-outline"}
-              size={size}
-              color={focused ? colors.primary : colors.muted}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: "설정",
-          tabBarIcon: ({ focused, size }) => (
-            <Ionicons
-              name={focused ? "settings" : "settings-outline"}
-              size={size}
-              color={focused ? colors.primary : colors.muted}
-            />
-          ),
-        }}
-      />
+      {TABS.map(({ name, title }) => (
+        <Tabs.Screen key={name} name={name} options={{ title }} />
+      ))}
     </Tabs>
   );
 }
