@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { computeMonthForecast } from "@planny/core/forecast";
+import { addDays, dayLineKo } from "@planny/core/date";
+import { computeMonthForecast, dailySpend, routineDailyTotal } from "@planny/core/forecast";
 import { createMockData } from "@planny/core/mock-data";
 import {
   boxMessages,
   buildMonthBox,
+  dayBoxItems,
   defaultBoxItem,
   objectForEvent,
   objectForSpend,
@@ -150,4 +152,24 @@ test("띠에 처음 보여 줄 물건은 가장 가까운 일정이다", () => {
   const item = defaultBoxItem(buildMonthBox(data, forecast, today, { fixedExpenses: FIXED }).items);
   assert.equal(item?.kind, "event");
   assert.equal(defaultBoxItem([]), null);
+});
+
+test("하루 물건의 합은 달력 칸의 금액과 같다 (앞으로 올 날은 평소 생활비를 더한 값)", () => {
+  const today = "2026-12-23";
+  const data = createMockData(today);
+  for (let i = -30; i <= 40; i++) {
+    const date = addDays(today, i);
+    const [day] = dailySpend(data, date, date, today, FIXED);
+    const sum = dayBoxItems(data, date, today, FIXED).reduce((acc, item) => acc + item.amount, 0);
+    const routine = date > today ? routineDailyTotal(data, today, FIXED) : 0;
+    assert.ok(Math.abs(day.amount - sum - routine) < 1, `${date} 칸 ${day.amount} 물건 ${sum}`);
+  }
+});
+
+test("날짜 줄은 오늘에서 얼마나 떨어졌는지 함께 말한다", () => {
+  const today = "2026-12-23";
+  assert.equal(dayLineKo("2026-12-23", today), "23일 수요일, 오늘");
+  assert.equal(dayLineKo("2026-12-26", today), "26일 토요일, 3일 뒤");
+  assert.equal(dayLineKo("2026-12-22", today), "22일 화요일, 어제");
+  assert.equal(dayLineKo("2027-01-02", today), "1월 2일 토요일, 10일 뒤");
 });

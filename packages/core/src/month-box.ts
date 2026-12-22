@@ -7,6 +7,7 @@ import { formatWon } from "./format";
 import { CHICKEN_PRICE, COFFEE_PRICE } from "./home-summary";
 import type {
   AppData,
+  CalendarEvent,
   Category,
   EventPrediction,
   EventType,
@@ -110,11 +111,13 @@ export function objectForSpend(category: Category, label: string): BoxObject {
 export function objectForEvent(title: string, eventType: EventType, items: PredictedItem[]): BoxObject {
   if (/생일/.test(title)) return "cake";
   if (/결혼|돌잔치|집들이|축의/.test(title)) return "gift";
-  if (eventType === "travel") return "suitcase";
-  if (eventType === "performance") return "ticket";
+  if (/여행|호캉스|캠핑/.test(title) || eventType === "travel") return "suitcase";
+  if (/전시|영화|공연|콘서트|뮤지컬|연극|경기|놀이공원/.test(title) || eventType === "performance") return "ticket";
+  if (/카페|커피/.test(title)) return "coffee";
   if (DRINK.test(title) || eventType === "work" || eventType === "friends") return "beer";
   const biggest = items.reduce<PredictedItem | null>((best, i) => (!best || i.amount > best.amount ? i : best), null);
-  return biggest ? objectForSpend(biggest.category, biggest.label) : "purse";
+  if (biggest) return objectForSpend(biggest.category, biggest.label);
+  return eventType === "date" ? "stew" : "purse";
 }
 
 /** 남는 돈이나 모자란 돈을 치킨, 커피로. 남을 때는 버림, 모자랄 때는 올림해서 실제보다 좋게 말하지 않는다 */
@@ -268,6 +271,47 @@ function leftItems(balance: number, treat: Treat | null, capacity: number): BoxI
   }));
 }
 
+function fixedItem({ date, expense }: { date: ISODate; expense: FixedExpense }): BoxItem {
+  return {
+    id: `fixed_${expense.id}_${date}`,
+    kind: "fixed",
+    object: objectForSpend(expense.category, expense.title),
+    title: expense.title,
+    date,
+    amount: expense.amount,
+    weight: expense.amount,
+  };
+}
+
+function eventItem(event: CalendarEvent): BoxItem {
+  const items = event.prediction?.items ?? [];
+  const amount = event.prediction ? predictionTotal(event.prediction) : 0;
+  return {
+    id: `event_${event.id}`,
+    kind: "event",
+    object: objectForEvent(event.title, event.eventType, items),
+    title: event.title,
+    date: event.startDate,
+    amount,
+    weight: amount,
+    eventId: event.id,
+  };
+}
+
+/** 하루에 쓴 돈과, 그날 나갈 일정과 고정 지출을 물건으로 */
+export function dayBoxItems(
+  data: AppData,
+  date: ISODate,
+  today: ISODate,
+  fixedExpenses: FixedExpense[] = [],
+): BoxItem[] {
+  const spent = data.transactions.filter((t) => t.date === date).map(singleSpent);
+  if (date < today) return spent;
+  const events = data.events.filter((e) => e.prediction && e.startDate === date && isUpcoming(data, e, today));
+  const fixed = remainingFixedExpenses(data, monthKey(date), today, fixedExpenses).filter((f) => f.date === date);
+  return [...spent, ...events.map(eventItem), ...fixed.map(fixedItem)];
+}
+
 /** forecast와 같은 달의 상자. extraEvent는 아직 저장하지 않은 일정(일정 추가 화면)이고, forecast에도 들어 있어야 한다 */
 export function buildMonthBox(
   data: AppData,
@@ -288,15 +332,7 @@ export function buildMonthBox(
     scale,
   );
 
-  const fixed: BoxItem[] = remainingFixedExpenses(data, month, today, fixedExpenses).map(({ date, expense }) => ({
-    id: `fixed_${expense.id}_${date}`,
-    kind: "fixed",
-    object: objectForSpend(expense.category, expense.title),
-    title: expense.title,
-    date,
-    amount: expense.amount,
-    weight: expense.amount,
-  }));
+  const fixed = remainingFixedExpenses(data, month, today, fixedExpenses).map(fixedItem);
 
   const routineByCategory = { ...forecast.routineByCategory };
   for (const { expense } of remainingFixedExpenses(data, month, today, fixedExpenses)) {
@@ -314,18 +350,9 @@ export function buildMonthBox(
           scale,
         );
 
-  const events: BoxItem[] = data.events
+  const events = data.events
     .filter((e) => e.prediction && monthKey(e.startDate) === month && isUpcoming(data, e, today))
-    .map((e) => ({
-      id: `event_${e.id}`,
-      kind: "event",
-      object: objectForEvent(e.title, e.eventType, e.prediction!.items),
-      title: e.title,
-      date: e.startDate,
-      amount: predictionTotal(e.prediction!),
-      weight: predictionTotal(e.prediction!),
-      eventId: e.id,
-    }));
+    .map(eventItem);
 
   const later = [...routine, ...fixed, ...events]
     .filter((i) => i.amount > 0)

@@ -99,3 +99,20 @@ export function dDayLabel(target: ISODate, today: ISODate): string {
   if (n === 1) return "내일";
   return n > 0 ? `D-${n}` : `${-n}일 전`;
 }
+
+/** "오늘", "내일", "모레", "3일 뒤", "어제", "3일 전" */
+export function relativeDayKo(target: ISODate, today: ISODate): string {
+  const n = diffDays(target, today);
+  if (n === 0) return "오늘";
+  if (n === 1) return "내일";
+  if (n === 2) return "모레";
+  if (n === -1) return "어제";
+  return n > 0 ? `${n}일 뒤` : `${-n}일 전`;
+}
+
+/** "26일 토요일, 3일 뒤". 오늘과 다른 달이면 "1월 2일 토요일, 10일 뒤" */
+export function dayLineKo(date: ISODate, today: ISODate): string {
+  const { m, d } = parseISODate(date);
+  const month = monthKey(date) === monthKey(today) ? "" : `${m}월 `;
+  return `${month}${d}일 ${WEEKDAYS_KO[dayOfWeek(date)]}요일, ${relativeDayKo(date, today)}`;
+}
