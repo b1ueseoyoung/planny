@@ -1,41 +1,28 @@
+// 달력: 한 달의 하루하루와 고른 날에 쓴 돈, 쓸 돈, 다가오는 지출.
 import { Ionicons } from "@expo/vector-icons";
-import { CATEGORY_LABEL, EVENT_TYPE_LABEL } from "@planny/core/categories";
-import {
-  addMonths,
-  dDayLabel,
-  formatDateKo,
-  formatMonthKo,
-  isSupportedDate,
-  monthKey,
-  monthStart,
-} from "@planny/core/date";
-import { computeMonthForecast, eventCost } from "@planny/core/forecast";
-import { formatSignedWon, formatWon } from "@planny/core/format";
+import { addMonths, dayLineKo, isSupportedDate, monthKey, monthStart, parseISODate } from "@planny/core/date";
+import { computeMonthForecast, dailySpend, eventCost } from "@planny/core/forecast";
+import { formatWon } from "@planny/core/format";
 import { upcomingPayments, weekLabelKo, weekRange, weekSummary } from "@planny/core/home-summary";
-import type { ISODate, Transaction } from "@planny/core/types";
+import { dayBoxItems, objectForEvent, objectForSpend } from "@planny/core/month-box";
+import type { ISODate, MonthForecast, Transaction } from "@planny/core/types";
 import { useAppData } from "@planny/store";
-import { Link, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ObjectImage } from "@/box/ObjectImage";
+import { ObjectRow, type ObjectRowItem } from "@/box/ObjectRow";
 import { AppText } from "@/components/AppText";
-import { BudgetStatusBadge } from "@/components/BudgetStatusBadge";
 import { CalendarSection } from "@/components/CalendarSection";
+import { DisplayText } from "@/components/DisplayText";
 import { ExpenseEditorModal, type ExpenseDraft } from "@/components/ExpenseEditorModal";
+import { WideButton } from "@/components/form";
 import { useAppTheme } from "@/theme/ThemeProvider";
 
 export default function CalendarScreen() {
-  const {
-    data,
-    today,
-    fixedExpenses,
-    savedGoals,
-    monthlyBudgets,
-    auth,
-    addTransaction,
-    updateTransaction,
-    removeTransaction,
-  } = useAppData();
+  const { data, today, fixedExpenses, savedGoals, monthlyBudgets, addTransaction, updateTransaction, removeTransaction } =
+    useAppData();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -79,18 +66,6 @@ export default function CalendarScreen() {
     [data, fixedExpenses, today],
   );
 
-  const dayEvents = useMemo(
-    () => data.events.filter((e) => e.startDate <= selected && e.endDate >= selected),
-    [data.events, selected],
-  );
-
-  const dayTransactions = useMemo(
-    () => data.transactions.filter((t) => t.date === selected),
-    [data.transactions, selected],
-  );
-
-  const daySpentTotal = dayTransactions.reduce((sum, t) => sum + t.amount, 0);
-
   const moveMonth = (diff: number) => {
     const next = addMonths(month, diff);
     if (!isSupportedDate(monthStart(next))) return;
@@ -101,124 +76,81 @@ export default function CalendarScreen() {
   const toggleExpand = () => {
     if (expanded) {
       setMonth(monthKey(today));
-      if (selected < thisWeek.start || selected > thisWeek.end) {
-        setSelected(today);
-      }
+      if (selected < thisWeek.start || selected > thisWeek.end) setSelected(today);
     }
     setExpanded((prev) => !prev);
   };
 
+  const openExpense = (transaction: Transaction | null) => {
+    setEditingTx(transaction);
+    setExpenseModalVisible(true);
+  };
+
+  const openEvent = (id: string) => router.push({ pathname: "/events/[id]", params: { id } });
+
   const handleSaveExpense = (draft: ExpenseDraft) => {
-    if (editingTx) {
-      updateTransaction(editingTx.id, draft);
-    } else {
-      addTransaction(draft);
-    }
+    if (editingTx) updateTransaction(editingTx.id, draft);
+    else addTransaction(draft);
     setEditingTx(null);
   };
 
-  const balanceTone =
-    forecast.status === "over" ? "critical" : forecast.status === "tight" ? "warning" : "good";
-  const spentRatio = forecast.budget > 0 ? Math.min(1, forecast.spent / forecast.budget) : 0;
-  const projectedExtraRatio =
-    forecast.budget > 0
-      ? Math.min(1 - spentRatio, (forecast.eventsProjected + forecast.routineProjected) / forecast.budget)
-      : 0;
+  const summary = monthSummary(forecast, monthKey(today));
 
   return (
     <>
       <ScrollView
-        style={[styles.container, { backgroundColor: colors.page }]}
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 14 }]}
+        style={[styles.container, { backgroundColor: colors.page, marginTop: insets.top }]}
+        contentContainerStyle={styles.content}
       >
-        {/* 상단 헤더 */}
         <View style={styles.header}>
-          <View>
-            <AppText weight="semibold" size={13} tone="muted">
-              <AppText weight="bold" size={13} tone="primary">
-                Planny
+          {expanded ? (
+            <View style={styles.monthNav}>
+              <Pressable
+                onPress={() => moveMonth(-1)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="이전 달"
+                style={styles.navButton}
+              >
+                <Ionicons name="chevron-back" size={20} color={colors["ink-2"]} />
+              </Pressable>
+              <AppText weight="bold" size={19}>
+                {monthTitle(month, today)}
               </AppText>
-              {data.userName !== "나" ? ` · ${data.userName}님` : ""}
-              {auth.authenticated ? " · 동기화" : ""}
+              <Pressable
+                onPress={() => moveMonth(1)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="다음 달"
+                style={styles.navButton}
+              >
+                <Ionicons name="chevron-forward" size={20} color={colors["ink-2"]} />
+              </Pressable>
+            </View>
+          ) : (
+            <AppText weight="bold" size={19} style={styles.weekTitle}>
+              {weekLabelKo(today)}
             </AppText>
-            <AppText weight="bold" size={23}>
-              {expanded ? formatMonthKo(month) : weekLabelKo(today)}
+          )}
+          <Pressable onPress={toggleExpand} hitSlop={12} accessibilityRole="button">
+            <AppText weight="bold" size={15} tone="primary">
+              {expanded ? "이번 주만" : "한 달 보기"}
             </AppText>
-          </View>
-          <BudgetStatusBadge status={forecast.status} />
+          </Pressable>
         </View>
 
-        {/* 한 달 예상 잔액 카드 */}
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-          <View style={styles.balanceHeader}>
-            <AppText weight="medium" size={13} tone="muted">
-              {formatMonthKo(month)} 예상 잔액
-            </AppText>
-            <AppText size={12} tone="muted">
-              예산 {formatWon(forecast.budget)}
-            </AppText>
-          </View>
-
-          <AppText weight="bold" size={28} tone={balanceTone} style={styles.balanceAmount}>
-            {formatSignedWon(forecast.projectedBalance)}
+        <View style={styles.summary}>
+          <AppText weight="medium" size={16} tone="ink-2">
+            {summary.lead}
           </AppText>
-
-          <View style={[styles.progressTrack, { backgroundColor: colors["surface-2"] }]}>
-            <View
-              style={[
-                styles.progressFill,
-                { width: `${Math.round(spentRatio * 100)}%`, backgroundColor: colors.primary },
-              ]}
-            />
-            <View
-              style={[
-                styles.progressFill,
-                {
-                  width: `${Math.round(projectedExtraRatio * 100)}%`,
-                  backgroundColor: colors["series-2"],
-                },
-              ]}
-            />
-          </View>
-
-          <View style={styles.breakdownRow}>
-            <View style={[styles.statBox, { backgroundColor: colors["surface-2"] }]}>
-              <View style={styles.statLabelRow}>
-                <View style={[styles.dot, { backgroundColor: colors.primary }]} />
-                <AppText size={11} tone="muted">
-                  쓴 돈
-                </AppText>
-              </View>
-              <AppText weight="semibold" size={13}>
-                {formatWon(forecast.spent)}
-              </AppText>
-            </View>
-            <View style={[styles.statBox, { backgroundColor: colors["surface-2"] }]}>
-              <View style={styles.statLabelRow}>
-                <View style={[styles.dot, { backgroundColor: colors["series-2"] }]} />
-                <AppText size={11} tone="muted">
-                  예정 일정
-                </AppText>
-              </View>
-              <AppText weight="semibold" size={13}>
-                {formatWon(forecast.eventsProjected)}
-              </AppText>
-            </View>
-            <View style={[styles.statBox, { backgroundColor: colors["surface-2"] }]}>
-              <View style={styles.statLabelRow}>
-                <View style={[styles.dot, { backgroundColor: colors["series-3"] }]} />
-                <AppText size={11} tone="muted">
-                  남은 생활비
-                </AppText>
-              </View>
-              <AppText weight="semibold" size={13}>
-                {formatWon(forecast.routineProjected)}
-              </AppText>
-            </View>
-          </View>
+          <DisplayText size={32} tone={forecast.status === "over" ? "critical" : "ink"}>
+            {summary.main}
+          </DisplayText>
+          <AppText size={15} tone="ink-2" style={styles.summaryDetail}>
+            {summary.detail}
+          </AppText>
         </View>
 
-        {/* 주간 스트립 ↔ 월 달력 */}
         <CalendarSection
           data={data}
           today={today}
@@ -232,159 +164,48 @@ export default function CalendarScreen() {
             setSelected(date);
             setMonth(monthKey(date));
           }}
-          onToggleExpand={toggleExpand}
-          onMoveMonth={moveMonth}
         />
 
-        {/* 선택한 날짜의 일정 및 지출 기록 */}
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-          <View style={styles.dayHeader}>
-            <View>
-              <AppText weight="bold" size={16}>
-                {formatDateKo(selected)}
-              </AppText>
-              <AppText size={12} tone="muted">
-                기록된 지출 {formatWon(daySpentTotal)}
-              </AppText>
-            </View>
-            <View style={styles.dayActionRow}>
-              <Pressable
-                onPress={() => {
-                  setEditingTx(null);
-                  setExpenseModalVisible(true);
-                }}
-                style={[styles.smallPrimaryBtn, { backgroundColor: colors["primary-fill"] }]}
-              >
-                <Ionicons name="add" size={15} color={colors["on-primary"]} />
-                <AppText weight="semibold" size={12} tone="on-primary">
-                  지출
-                </AppText>
-              </Pressable>
-              <Pressable
-                onPress={() => router.push({ pathname: "/(tabs)/add", params: { date: selected } })}
-                style={[styles.smallSecondaryBtn, { backgroundColor: colors["surface-2"] }]}
-              >
-                <AppText weight="semibold" size={12} tone="ink-2">
-                  + 일정
-                </AppText>
-              </Pressable>
-            </View>
-          </View>
+        <DayPanel
+          date={selected}
+          onOpenExpense={openExpense}
+          onOpenEvent={openEvent}
+          onAddEvent={() => router.push({ pathname: "/(tabs)/add", params: { date: selected } })}
+        />
 
-          {dayEvents.length > 0 && (
-            <View style={styles.sectionList}>
-              <AppText weight="medium" size={12} tone="muted">
-                일정
-              </AppText>
-              {dayEvents.map((ev) => {
-                const cost = eventCost(data, ev);
-                return (
-                  <Link key={ev.id} href={{ pathname: "/events/[id]", params: { id: ev.id } }} asChild>
-                    <Pressable
-                      style={StyleSheet.flatten([
-                        styles.rowItem,
-                        { backgroundColor: colors["surface-2"], borderColor: colors.line },
-                      ])}
-                    >
-                      <View style={styles.rowLeft}>
-                        <AppText weight="semibold" size={14} numberOfLines={1}>
-                          {ev.title}
-                        </AppText>
-                        <AppText size={12} tone="muted">
-                          {EVENT_TYPE_LABEL[ev.eventType]}
-                          {ev.location ? ` · ${ev.location}` : ""}
-                        </AppText>
-                      </View>
-                      <View style={styles.rowRight}>
-                        {cost.amount > 0 && (
-                          <AppText
-                            weight="semibold"
-                            size={14}
-                            tone={cost.kind === "actual" ? "ink" : "primary"}
-                          >
-                            {cost.kind === "predicted" ? "예상 " : ""}
-                            {formatWon(cost.amount)}
-                          </AppText>
-                        )}
-                        <Ionicons name="chevron-forward" size={15} color={colors.muted} />
-                      </View>
-                    </Pressable>
-                  </Link>
-                );
-              })}
-            </View>
-          )}
-
-          <View style={styles.sectionList}>
-            <AppText weight="medium" size={12} tone="muted">
-              지출 내역
+        {upcoming.length > 0 && (
+          <View style={styles.upcoming}>
+            <AppText weight="bold" size={18}>
+              앞으로 나갈 돈
             </AppText>
-            {dayTransactions.length === 0 ? (
-              <AppText size={13} tone="muted" style={styles.emptyText}>
-                이 날 기록된 지출이 없어요. 위 &ldquo;+ 지출&rdquo; 버튼으로 바로 남길 수 있어요.
-              </AppText>
-            ) : (
-              dayTransactions.map((tx) => (
+            {upcoming.map((item) => {
+              const event = item.kind === "event" ? data.events.find((e) => e.id === item.id) : undefined;
+              const object = event
+                ? objectForEvent(event.title, event.eventType, event.prediction?.items ?? [])
+                : objectForSpend("subscription", item.title);
+              return (
                 <Pressable
-                  key={tx.id}
-                  onPress={() => {
-                    setEditingTx(tx);
-                    setExpenseModalVisible(true);
-                  }}
-                  style={[styles.rowItem, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
+                  key={item.id}
+                  disabled={!event}
+                  onPress={() => openEvent(item.id)}
+                  accessibilityRole={event ? "button" : "text"}
+                  style={({ pressed }) => [styles.upcomingRow, pressed && styles.pressed]}
                 >
-                  <View style={styles.rowLeft}>
-                    <AppText weight="medium" size={14} numberOfLines={1}>
-                      {tx.merchant}
+                  <ObjectImage object={object} size={44} />
+                  <View style={styles.rowText}>
+                    <AppText weight="medium" size={16} numberOfLines={1}>
+                      {item.title}
                     </AppText>
-                    <AppText size={12} tone="muted">
-                      {CATEGORY_LABEL[tx.category]}
+                    <AppText size={14} tone="muted">
+                      {dayLineKo(item.date, today)}
                     </AppText>
                   </View>
-                  <AppText weight="semibold" size={14}>
-                    {formatWon(tx.amount)}
+                  <AppText weight="bold" size={16}>
+                    {formatWon(item.amount)}
                   </AppText>
                 </Pressable>
-              ))
-            )}
-          </View>
-        </View>
-
-        {/* 다가오는 지출 */}
-        {upcoming.length > 0 && (
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-            <AppText weight="semibold" size={15}>
-              다가오는 예정 지출 (30일)
-            </AppText>
-            <View style={styles.sectionList}>
-              {upcoming.map((item) => {
-                const content = (
-                  <View
-                    style={[styles.rowItem, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
-                  >
-                    <View style={styles.rowLeft}>
-                      <AppText weight="medium" size={14} numberOfLines={1}>
-                        {item.title}
-                      </AppText>
-                      <AppText size={12} tone="muted">
-                        {formatDateKo(item.date)} · {dDayLabel(item.date, today)}
-                      </AppText>
-                    </View>
-                    <AppText weight="semibold" size={14} tone="primary">
-                      {formatWon(item.amount)}
-                    </AppText>
-                  </View>
-                );
-
-                return item.kind === "event" ? (
-                  <Link key={item.id} href={{ pathname: "/events/[id]", params: { id: item.id } }} asChild>
-                    <Pressable>{content}</Pressable>
-                  </Link>
-                ) : (
-                  <View key={item.id}>{content}</View>
-                );
-              })}
-            </View>
+              );
+            })}
           </View>
         )}
       </ScrollView>
@@ -404,110 +225,177 @@ export default function CalendarScreen() {
   );
 }
 
+/** 올해면 "12월", 다른 해면 "2027년 1월" */
+function monthTitle(month: string, today: ISODate): string {
+  const { y, m } = parseISODate(monthStart(month));
+  return y === parseISODate(today).y ? `${m}월` : `${y}년 ${m}월`;
+}
+
+function monthSummary(forecast: MonthForecast, currentMonth: string): { lead: string; main: string; detail: string } {
+  const { month, budget, spent, projectedBalance: balance } = forecast;
+  const name = `${Number(month.slice(5))}월`;
+  const later = forecast.eventsProjected + forecast.routineProjected;
+  if (month < currentMonth) {
+    return {
+      lead: `${name}에는`,
+      main: balance >= 0 ? `${formatWon(balance)} 남겼어요` : `${formatWon(-balance)} 더 썼어요`,
+      detail: `예산 ${formatWon(budget)} 중에 ${formatWon(spent)} 썼어요`,
+    };
+  }
+  return {
+    lead: `이대로 쓰면 ${name} 말에`,
+    main: balance >= 0 ? `${formatWon(balance)} 남아요` : `${formatWon(-balance)} 모자라요`,
+    detail: `예산 ${formatWon(budget)} 중에 ${formatWon(spent)} 썼어요\n앞으로 ${formatWon(later)} 더 쓸 것 같아요`,
+  };
+}
+
+/** 고른 날에 쓴 돈과 쓸 돈 */
+function DayPanel({
+  date,
+  onOpenExpense,
+  onOpenEvent,
+  onAddEvent,
+}: {
+  date: ISODate;
+  onOpenExpense: (transaction: Transaction | null) => void;
+  onOpenEvent: (id: string) => void;
+  onAddEvent: () => void;
+}) {
+  const { data, today, fixedExpenses, savedGoals } = useAppData();
+  const { colors } = useAppTheme();
+  const goal = savedGoals[monthKey(date)];
+
+  const items = useMemo(() => dayBoxItems(data, date, today, fixedExpenses), [data, date, fixedExpenses, today]);
+  const [day] = useMemo(
+    () => dailySpend(data, date, date, today, fixedExpenses, goal),
+    [data, date, fixedExpenses, goal, today],
+  );
+
+  // 물건으로 나온 일정 말고도 이날에 걸친 일정 (지난 일정, 여러 날 이어지는 일정)
+  const shownEvents = new Set(items.map((i) => i.eventId));
+  const otherEvents = data.events.filter((e) => e.startDate <= date && e.endDate >= date && !shownEvents.has(e.id));
+
+  const planned = items.filter((i) => i.kind !== "spent").reduce((sum, i) => sum + i.amount, 0);
+  const text = dayText(date, today, day.actualAmount, planned, day.amount);
+
+  const row: ObjectRowItem[] = items.map((item) => {
+    const transaction = data.transactions.find((t) => t.id === item.transactionId);
+    return {
+      key: item.id,
+      object: item.object,
+      label: item.title,
+      amount: item.amount,
+      expected: item.kind !== "spent",
+      hint: transaction ? "눌러서 고쳐요" : item.eventId ? "눌러서 일정을 봐요" : undefined,
+      onPress: transaction
+        ? () => onOpenExpense(transaction)
+        : item.eventId
+          ? () => onOpenEvent(item.eventId!)
+          : undefined,
+    };
+  });
+
+  return (
+    <View style={[styles.panel, { backgroundColor: colors["surface-2"] }]}>
+      <View style={styles.panelText}>
+        <AppText weight="medium" size={16} tone="ink-2">
+          {dayLineKo(date, today)}
+        </AppText>
+        <DisplayText size={30}>{text.main}</DisplayText>
+        {text.detail !== "" && (
+          <AppText size={15} tone="ink-2">
+            {text.detail}
+          </AppText>
+        )}
+      </View>
+
+      {row.length > 0 && <ObjectRow items={row} />}
+
+      {otherEvents.map((event) => {
+        const cost = eventCost(data, event);
+        return (
+          <Pressable
+            key={event.id}
+            onPress={() => onOpenEvent(event.id)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.eventRow, pressed && styles.pressed]}
+          >
+            <ObjectImage object={objectForEvent(event.title, event.eventType, event.prediction?.items ?? [])} size={36} />
+            <AppText weight="medium" size={16} numberOfLines={1} style={styles.rowText}>
+              {event.title}
+            </AppText>
+            {cost.amount > 0 && (
+              <AppText weight="bold" size={16}>
+                {cost.kind === "predicted" ? "예상 " : ""}
+                {formatWon(cost.amount)}
+              </AppText>
+            )}
+            <Ionicons name="chevron-forward" size={16} color={colors["ink-2"]} />
+          </Pressable>
+        );
+      })}
+
+      <View style={styles.actions}>
+        {date <= today && <WideButton label="쓴 돈 적기" onPress={() => onOpenExpense(null)} style={styles.action} />}
+        <WideButton
+          label="일정 넣기"
+          kind={date <= today ? "sub" : "main"}
+          onPress={onAddEvent}
+          style={[styles.action, date <= today && { backgroundColor: colors.surface }]}
+        />
+      </View>
+    </View>
+  );
+}
+
+function dayText(
+  date: ISODate,
+  today: ISODate,
+  spent: number,
+  planned: number,
+  total: number,
+): { main: string; detail: string } {
+  if (date > today) {
+    const routine = total - planned;
+    return {
+      main: total > 0 ? `${formatWon(total)} 쓸 것 같아요` : "정해진 지출이 없어요",
+      detail:
+        total === 0
+          ? ""
+          : planned > 0
+            ? `정해진 돈 ${formatWon(planned)}에 평소 생활비 ${formatWon(routine)}을 더했어요`
+            : "평소 하루에 쓰는 만큼이에요",
+    };
+  }
+  return {
+    main: spent > 0 ? `${formatWon(spent)} 썼어요` : "쓴 돈이 없어요",
+    detail: planned > 0 ? `오늘 ${formatWon(planned)} 더 쓸 것 같아요` : "",
+  };
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 18,
-    paddingBottom: 36,
-    gap: 14,
-  },
+  container: { flex: 1 },
+  content: { paddingTop: 8 },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
+    paddingLeft: 14,
+    paddingRight: 22,
+    minHeight: 40,
   },
-  card: {
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 16,
-    gap: 12,
-  },
-  balanceHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  balanceAmount: {
-    letterSpacing: -0.6,
-  },
-  progressTrack: {
-    height: 8,
-    borderRadius: 999,
-    flexDirection: "row",
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-  },
-  breakdownRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  statBox: {
-    flex: 1,
-    borderRadius: 12,
-    padding: 10,
-    gap: 4,
-  },
-  statLabelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  dayHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  dayActionRow: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  smallPrimaryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    borderRadius: 999,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-  },
-  smallSecondaryBtn: {
-    borderRadius: 999,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-  },
-  sectionList: {
-    gap: 8,
-  },
-  rowItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    gap: 10,
-  },
-  rowLeft: {
-    flex: 1,
-    gap: 2,
-  },
-  rowRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  emptyText: {
-    paddingVertical: 6,
-  },
+  monthNav: { flexDirection: "row", alignItems: "center", gap: 4 },
+  navButton: { padding: 4 },
+  weekTitle: { paddingLeft: 8 },
+  summary: { paddingHorizontal: 22, paddingTop: 10, paddingBottom: 18, gap: 2 },
+  summaryDetail: { lineHeight: 22, marginTop: 2 },
+  panel: { marginTop: 14, paddingTop: 20, paddingBottom: 22, gap: 16 },
+  panelText: { paddingHorizontal: 22, gap: 2 },
+  actions: { flexDirection: "row", gap: 10, paddingHorizontal: 22 },
+  action: { flex: 1 },
+  eventRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 22 },
+  rowText: { flex: 1, gap: 2 },
+  upcoming: { paddingHorizontal: 22, paddingTop: 26, paddingBottom: 34, gap: 16 },
+  upcomingRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  pressed: { opacity: 0.7 },
 });
