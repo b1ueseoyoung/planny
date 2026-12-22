@@ -88,7 +88,7 @@ class MeTests {
         assertThat(mvc.delete().uri("/api/v1/me").header(HttpHeaders.AUTHORIZATION, user.bearer()))
                 .hasStatus(HttpStatus.NO_CONTENT);
 
-        for (String table : new String[] {"users", "refresh_tokens", "events", "transactions"}) {
+        for (String table : new String[] {"users", "refresh_tokens", "security_events", "events", "transactions"}) {
             String column = table.equals("users") ? "id" : "user_id";
             assertThat(jdbc.sql("SELECT count(*) FROM " + table + " WHERE " + column + " = ?").param(userId)
                     .query(Long.class).single()).as(table).isZero();

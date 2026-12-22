@@ -44,7 +44,7 @@ class MeService {
         return user.getPreferences();
     }
 
-    /** 탈퇴. 토큰, 일정, 거래는 DB가 함께 지운다(ON DELETE CASCADE). */
+    /** 탈퇴. 토큰, 보안 기록, 일정, 거래는 DB가 함께 지운다(ON DELETE CASCADE). */
     @Transactional
     void delete(UUID userId) {
         users.deleteById(userId);

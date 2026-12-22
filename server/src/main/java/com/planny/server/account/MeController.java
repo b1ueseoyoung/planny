@@ -48,7 +48,7 @@ class MeController {
         return meService.updatePreferences(userId, request);
     }
 
-    /** 탈퇴하고 내 데이터(토큰, 일정, 거래)를 모두 지운다. 되돌릴 수 없다. */
+    /** 탈퇴하고 내 데이터(토큰, 보안 기록, 일정, 거래)를 모두 지운다. 되돌릴 수 없다. */
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@CurrentUser UUID userId) {
