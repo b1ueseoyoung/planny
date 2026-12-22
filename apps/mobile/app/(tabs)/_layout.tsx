@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BOTTOM_INSET } from "@/theme/insets";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import { FONTS } from "@/theme/typography";
 
@@ -12,7 +12,6 @@ const TABS = [
 
 export default function TabsLayout() {
   const { colors } = useAppTheme();
-  const insets = useSafeAreaInsets();
 
   return (
     <Tabs
@@ -25,8 +24,8 @@ export default function TabsLayout() {
           backgroundColor: colors.page,
           borderTopWidth: 0,
           elevation: 0,
-          height: 50 + Math.max(insets.bottom, 8),
-          paddingBottom: Math.max(insets.bottom, 8),
+          height: 50 + Math.max(BOTTOM_INSET, 8),
+          paddingBottom: Math.max(BOTTOM_INSET, 8),
         },
         // 그림 없이 글자만 쓴다. 물건 그림이 가득한 화면이라 아이콘까지 있으면 눈이 갈 곳이 없다
         tabBarIconStyle: { display: "none" },

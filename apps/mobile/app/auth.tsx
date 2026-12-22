@@ -3,15 +3,14 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   TextInput,
   View,
 } from "react-native";
 import { AppText } from "@/components/AppText";
+import { FormScreen } from "@/components/FormScreen";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import { FONTS } from "@/theme/typography";
 
@@ -65,169 +64,161 @@ export default function AuthScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: colors.page }]}
-      behavior="padding"
-    >
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={[styles.segment, { backgroundColor: colors["surface-2"] }]}>
-          {(["login", "signup"] as const).map((item) => {
-            const active = mode === item;
-            return (
-              <Pressable
-                key={item}
-                onPress={() => switchMode(item)}
-                style={[styles.segmentItem, active && { backgroundColor: colors["primary-fill"] }]}
-              >
-                <AppText weight={active ? "semibold" : "medium"} size={14} tone={active ? "on-primary" : "ink-2"}>
-                  {item === "login" ? "로그인" : "회원가입"}
-                </AppText>
-              </Pressable>
-            );
-          })}
+    <FormScreen contentContainerStyle={styles.content}>
+      <View style={[styles.segment, { backgroundColor: colors["surface-2"] }]}>
+        {(["login", "signup"] as const).map((item) => {
+          const active = mode === item;
+          return (
+            <Pressable
+              key={item}
+              onPress={() => switchMode(item)}
+              style={[styles.segmentItem, active && { backgroundColor: colors["primary-fill"] }]}
+            >
+              <AppText weight={active ? "semibold" : "medium"} size={14} tone={active ? "on-primary" : "ink-2"}>
+                {item === "login" ? "로그인" : "회원가입"}
+              </AppText>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {!auth.serverConfigured && (
+        <View style={[styles.noticeCard, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}>
+          <AppText weight="semibold" size={14} tone="warning">
+            API 서버 주소가 아직 설정되지 않았어요
+          </AppText>
+          <AppText size={13} tone="ink-2" style={styles.body}>
+            EXPO_PUBLIC_API_URL에 Spring 서버 주소를 넣으면 로그인과 기기 간 동기화를 쓸 수 있어요.
+            로그인 없이도 모든 기록은 이 기기(SQLite)에 저장돼요.
+          </AppText>
+        </View>
+      )}
+
+      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+        <View style={styles.field}>
+          <AppText weight="medium" size={13} tone="ink-2">
+            이메일
+          </AppText>
+          <TextInput
+            value={email}
+            onChangeText={setEmail}
+            placeholder="name@example.com"
+            placeholderTextColor={colors.muted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            textContentType="emailAddress"
+            style={[
+              styles.input,
+              {
+                backgroundColor: colors["surface-2"],
+                borderColor: colors.line,
+                color: colors.ink,
+              },
+            ]}
+          />
         </View>
 
-        {!auth.serverConfigured && (
-          <View style={[styles.noticeCard, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}>
-            <AppText weight="semibold" size={14} tone="warning">
-              API 서버 주소가 아직 설정되지 않았어요
+        <View style={styles.field}>
+          <AppText weight="medium" size={13} tone="ink-2">
+            비밀번호 (8자 이상)
+          </AppText>
+          <TextInput
+            value={password}
+            onChangeText={setPassword}
+            placeholder="비밀번호 입력"
+            placeholderTextColor={colors.muted}
+            secureTextEntry
+            autoCapitalize="none"
+            textContentType={mode === "login" ? "password" : "newPassword"}
+            style={[
+              styles.input,
+              {
+                backgroundColor: colors["surface-2"],
+                borderColor: colors.line,
+                color: colors.ink,
+              },
+            ]}
+          />
+        </View>
+
+        {mode === "signup" && (
+          <View style={styles.field}>
+            <AppText weight="medium" size={13} tone="ink-2">
+              이름 (선택)
             </AppText>
-            <AppText size={13} tone="ink-2" style={styles.body}>
-              EXPO_PUBLIC_API_URL에 Spring 서버 주소를 넣으면 로그인과 기기 간 동기화를 쓸 수 있어요.
-              로그인 없이도 모든 기록은 이 기기(SQLite)에 저장돼요.
-            </AppText>
+            <TextInput
+              value={userName}
+              onChangeText={setUserName}
+              placeholder="예: 서영"
+              placeholderTextColor={colors.muted}
+              maxLength={20}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors["surface-2"],
+                  borderColor: colors.line,
+                  color: colors.ink,
+                },
+              ]}
+            />
           </View>
         )}
 
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-          <View style={styles.field}>
-            <AppText weight="medium" size={13} tone="ink-2">
-              이메일
+        <View style={styles.switchRow}>
+          <View style={styles.switchCopy}>
+            <AppText weight="medium" size={14}>
+              이 기기의 기록을 서버에 올리기
             </AppText>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              placeholder="name@example.com"
-              placeholderTextColor={colors.muted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              textContentType="emailAddress"
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors["surface-2"],
-                  borderColor: colors.line,
-                  color: colors.ink,
-                },
-              ]}
-            />
-          </View>
-
-          <View style={styles.field}>
-            <AppText weight="medium" size={13} tone="ink-2">
-              비밀번호 (8자 이상)
+            <AppText size={12} tone="muted">
+              {uploadLocal
+                ? "지금 이 기기의 일정·지출을 계정 데이터로 저장해요."
+                : "서버에 저장된 계정 데이터를 이 기기로 불러와요."}
             </AppText>
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder="비밀번호 입력"
-              placeholderTextColor={colors.muted}
-              secureTextEntry
-              autoCapitalize="none"
-              textContentType={mode === "login" ? "password" : "newPassword"}
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors["surface-2"],
-                  borderColor: colors.line,
-                  color: colors.ink,
-                },
-              ]}
-            />
           </View>
-
-          {mode === "signup" && (
-            <View style={styles.field}>
-              <AppText weight="medium" size={13} tone="ink-2">
-                이름 (선택)
-              </AppText>
-              <TextInput
-                value={userName}
-                onChangeText={setUserName}
-                placeholder="예: 서영"
-                placeholderTextColor={colors.muted}
-                maxLength={20}
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors["surface-2"],
-                    borderColor: colors.line,
-                    color: colors.ink,
-                  },
-                ]}
-              />
-            </View>
-          )}
-
-          <View style={styles.switchRow}>
-            <View style={styles.switchCopy}>
-              <AppText weight="medium" size={14}>
-                이 기기의 기록을 서버에 올리기
-              </AppText>
-              <AppText size={12} tone="muted">
-                {uploadLocal
-                  ? "지금 이 기기의 일정·지출을 계정 데이터로 저장해요."
-                  : "서버에 저장된 계정 데이터를 이 기기로 불러와요."}
-              </AppText>
-            </View>
-            <Switch
-              value={uploadLocal}
-              onValueChange={setUploadLocal}
-              trackColor={{ false: colors["surface-2"], true: colors["primary-fill"] }}
-              thumbColor={colors["on-primary"]}
-            />
-          </View>
-
-          {error && (
-            <AppText size={13} tone="critical">
-              {error}
-            </AppText>
-          )}
-
-          <Pressable
-            disabled={submitting || !auth.serverConfigured}
-            onPress={() => void handleSubmit()}
-            style={[
-              styles.submitButton,
-              {
-                backgroundColor:
-                  submitting || !auth.serverConfigured ? colors["surface-2"] : colors["primary-fill"],
-              },
-            ]}
-          >
-            {submitting ? (
-              <ActivityIndicator color={colors["on-primary"]} />
-            ) : (
-              <AppText
-                weight="semibold"
-                size={15}
-                tone={submitting || !auth.serverConfigured ? "muted" : "on-primary"}
-              >
-                {mode === "login" ? "로그인" : "회원가입"}
-              </AppText>
-            )}
-          </Pressable>
+          <Switch
+            value={uploadLocal}
+            onValueChange={setUploadLocal}
+            trackColor={{ false: colors["surface-2"], true: colors["primary-fill"] }}
+            thumbColor={colors["on-primary"]}
+          />
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+
+        {error && (
+          <AppText size={13} tone="critical">
+            {error}
+          </AppText>
+        )}
+
+        <Pressable
+          disabled={submitting || !auth.serverConfigured}
+          onPress={() => void handleSubmit()}
+          style={[
+            styles.submitButton,
+            {
+              backgroundColor:
+                submitting || !auth.serverConfigured ? colors["surface-2"] : colors["primary-fill"],
+            },
+          ]}
+        >
+          {submitting ? (
+            <ActivityIndicator color={colors["on-primary"]} />
+          ) : (
+            <AppText
+              weight="semibold"
+              size={15}
+              tone={submitting || !auth.serverConfigured ? "muted" : "on-primary"}
+            >
+              {mode === "login" ? "로그인" : "회원가입"}
+            </AppText>
+          )}
+        </Pressable>
+      </View>
+    </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
   content: {
     padding: 20,
     gap: 16,

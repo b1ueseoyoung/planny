@@ -19,19 +19,19 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   Alert,
-  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ObjectImage } from "@/box/ObjectImage";
 import { ObjectRow } from "@/box/ObjectRow";
 import { AppText } from "@/components/AppText";
 import { DisplayText } from "@/components/DisplayText";
 import { ExpenseEditorModal, type ExpenseDraft } from "@/components/ExpenseEditorModal";
+import { FormScreen } from "@/components/FormScreen";
 import { Chip, Field, Input, WideButton } from "@/components/form";
+import { BOTTOM_INSET } from "@/theme/insets";
 import { useAppTheme } from "@/theme/ThemeProvider";
 
 const MAX_AMOUNT = 100_000_000;
@@ -72,7 +72,6 @@ export default function EventDetailScreen() {
 function EventDetailEditor({ event }: { event: CalendarEvent }) {
   const { data, today, updateEvent, removeEvent, addTransaction, updateTransaction, removeTransaction } = useAppData();
   const { colors } = useAppTheme();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const [title, setTitle] = useState(event.title);
@@ -206,238 +205,236 @@ function EventDetailEditor({ event }: { event: CalendarEvent }) {
 
   return (
     <>
-      <KeyboardAvoidingView style={[styles.container, { backgroundColor: colors.page }]} behavior="padding">
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}>
-          <View style={styles.top}>
-            <AppText weight="medium" size={16} tone="ink-2">
-              {event.startDate === event.endDate
-                ? dayLineKo(event.startDate, today)
-                : formatRangeKo(event.startDate, event.endDate)}
-            </AppText>
-            <AppText weight="bold" size={28} style={styles.title}>
-              {event.title}
-            </AppText>
-            <AppText size={15} tone="muted">
-              {[EVENT_TYPE_LABEL[event.eventType], event.location].filter(Boolean).join(", ")}
-            </AppText>
+      <FormScreen contentContainerStyle={{ paddingBottom: BOTTOM_INSET + 28 }}>
+        <View style={styles.top}>
+          <AppText weight="medium" size={16} tone="ink-2">
+            {event.startDate === event.endDate
+              ? dayLineKo(event.startDate, today)
+              : formatRangeKo(event.startDate, event.endDate)}
+          </AppText>
+          <AppText weight="bold" size={28} style={styles.title}>
+            {event.title}
+          </AppText>
+          <AppText size={15} tone="muted">
+            {[EVENT_TYPE_LABEL[event.eventType], event.location].filter(Boolean).join(", ")}
+          </AppText>
+        </View>
+
+        <View style={[styles.panel, { backgroundColor: colors["surface-2"] }]}>
+          <View style={styles.heroBack}>
+            <View style={[styles.heroTop, { backgroundColor: colors.page }]} />
+            <ObjectImage
+              object={objectForEvent(event.title, event.eventType, predictedItems)}
+              size={176}
+              square={false}
+            />
           </View>
 
-          <View style={[styles.panel, { backgroundColor: colors["surface-2"] }]}>
-            <View style={styles.heroBack}>
-              <View style={[styles.heroTop, { backgroundColor: colors.page }]} />
-              <ObjectImage
-                object={objectForEvent(event.title, event.eventType, predictedItems)}
-                size={176}
-                square={false}
-              />
-            </View>
+          <View style={styles.block}>
+            <DisplayText size={32}>{cost.main}</DisplayText>
+            {cost.detail !== "" && (
+              <AppText weight="medium" size={16} tone="ink-2">
+                {cost.detail}
+              </AppText>
+            )}
+          </View>
 
+          {actualTotal === 0 && predictedItems.length > 0 && (
+            <ObjectRow
+              items={predictedItems.map((item, i) => ({
+                key: `${i}_${item.label}`,
+                object: objectForSpend(item.category, item.label),
+                label: item.label,
+                amount: item.amount,
+              }))}
+            />
+          )}
+          {linkedTxs.length > 0 && (
+            <ObjectRow
+              items={linkedTxs.map((tx) => ({
+                key: tx.id,
+                object: objectForSpend(tx.category, tx.merchant),
+                label: tx.merchant,
+                amount: tx.amount,
+                hint: "눌러서 고쳐요",
+                onPress: () => openExpense(tx),
+              }))}
+            />
+          )}
+
+          {actualTotal === 0 && tips.length > 0 && (
             <View style={styles.block}>
-              <DisplayText size={32}>{cost.main}</DisplayText>
-              {cost.detail !== "" && (
-                <AppText weight="medium" size={16} tone="ink-2">
-                  {cost.detail}
+              {tips.map((tip) => (
+                <AppText key={tip.label} size={15} tone="ink-2" style={styles.tip}>
+                  {tip.label}{" "}
+                  <AppText weight="bold" size={15}>
+                    {formatWon(tip.amount)} 아껴요
+                  </AppText>
                 </AppText>
-              )}
-            </View>
-
-            {actualTotal === 0 && predictedItems.length > 0 && (
-              <ObjectRow
-                items={predictedItems.map((item, i) => ({
-                  key: `${i}_${item.label}`,
-                  object: objectForSpend(item.category, item.label),
-                  label: item.label,
-                  amount: item.amount,
-                }))}
-              />
-            )}
-            {linkedTxs.length > 0 && (
-              <ObjectRow
-                items={linkedTxs.map((tx) => ({
-                  key: tx.id,
-                  object: objectForSpend(tx.category, tx.merchant),
-                  label: tx.merchant,
-                  amount: tx.amount,
-                  hint: "눌러서 고쳐요",
-                  onPress: () => openExpense(tx),
-                }))}
-              />
-            )}
-
-            {actualTotal === 0 && tips.length > 0 && (
-              <View style={styles.block}>
-                {tips.map((tip) => (
-                  <AppText key={tip.label} size={15} tone="ink-2" style={styles.tip}>
-                    {tip.label}{" "}
-                    <AppText weight="bold" size={15}>
-                      {formatWon(tip.amount)} 아껴요
-                    </AppText>
-                  </AppText>
-                ))}
-              </View>
-            )}
-
-            <WideButton label="이 일정에 쓴 돈 적기" onPress={() => openExpense(null)} style={styles.inset} />
-          </View>
-
-          {(linkedTxs.length > 0 || candidateTxs.length > 0) && (
-            <View style={styles.section}>
-              {linkedTxs.length > 0 && (
-                <>
-                  <AppText weight="bold" size={18}>
-                    이 일정에 쓴 돈
-                  </AppText>
-                  {linkedTxs.map((tx) => (
-                    <SpendRow
-                      key={tx.id}
-                      transaction={tx}
-                      action="빼기"
-                      onPress={() => openExpense(tx)}
-                      onAction={() => updateTransaction(tx.id, { eventId: undefined })}
-                    />
-                  ))}
-                </>
-              )}
-              {candidateTxs.length > 0 && (
-                <>
-                  <AppText weight="bold" size={18} style={linkedTxs.length > 0 && styles.nextTitle}>
-                    이 무렵에 쓴 돈
-                  </AppText>
-                  <AppText size={15} tone="ink-2" style={styles.sectionNote}>
-                    이 일정에 쓴 돈이면 넣어 주세요
-                  </AppText>
-                  {shownCandidates.map((tx) => (
-                    <SpendRow
-                      key={tx.id}
-                      transaction={tx}
-                      action="넣기"
-                      onAction={() => updateTransaction(tx.id, { eventId: event.id })}
-                    />
-                  ))}
-                  {shownCandidates.length < candidateTxs.length && (
-                    <WideButton
-                      label={`${candidateTxs.length - shownCandidates.length}개 더 보기`}
-                      kind="sub"
-                      onPress={() => setAllCandidates(true)}
-                    />
-                  )}
-                </>
-              )}
+              ))}
             </View>
           )}
 
+          <WideButton label="이 일정에 쓴 돈 적기" onPress={() => openExpense(null)} style={styles.inset} />
+        </View>
+
+        {(linkedTxs.length > 0 || candidateTxs.length > 0) && (
           <View style={styles.section}>
-            <View style={styles.editRow}>
-              <WideButton
-                label={editing ? "접기" : "일정 고치기"}
-                kind="sub"
-                onPress={() => {
-                  setSavedMessage(null);
-                  setEditing((prev) => !prev);
-                }}
-                style={styles.flex}
-              />
-              <WideButton label="지우기" kind="sub" onPress={handleDeleteEvent} style={styles.flex} />
-            </View>
-
-            {editing && (
+            {linkedTxs.length > 0 && (
               <>
-                <Field label="제목">
-                  <Input
-                    value={title}
-                    onChangeText={(v) => {
-                      setSavedMessage(null);
-                      setTitle(v);
-                    }}
-                  />
-                </Field>
-
-                <View style={styles.editRow}>
-                  <Field label="시작하는 날" style={styles.flex}>
-                    <Input
-                      value={startDate}
-                      onChangeText={(v) => {
-                        setSavedMessage(null);
-                        setStartDate(v);
-                      }}
-                      autoCapitalize="none"
-                    />
-                  </Field>
-                  <Field label="끝나는 날" style={styles.flex}>
-                    <Input
-                      value={endDate}
-                      onChangeText={(v) => {
-                        setSavedMessage(null);
-                        setEndDate(v);
-                      }}
-                      autoCapitalize="none"
-                    />
-                  </Field>
-                </View>
-
-                <Field label="장소 (선택)">
-                  <Input
-                    value={location}
-                    onChangeText={(v) => {
-                      setSavedMessage(null);
-                      setLocation(v);
-                    }}
-                    placeholder="예: 성수동"
-                  />
-                </Field>
-
-                <Field label="일정 종류">
-                  <View style={styles.chips}>
-                    {EVENT_TYPES.map((type) => (
-                      <Chip
-                        key={type}
-                        label={EVENT_TYPE_LABEL[type]}
-                        active={eventType === type}
-                        onPress={() => {
-                          setSavedMessage(null);
-                          setEventType(type);
-                        }}
-                      />
-                    ))}
-                  </View>
-                </Field>
-
-                <View style={styles.itemsTitle}>
-                  <AppText weight="medium" size={14} tone="ink-2">
-                    예상 항목, 모두 {formatWon(draftTotal)}
-                  </AppText>
-                  <Pressable onPress={addItem} hitSlop={10} accessibilityRole="button">
-                    <AppText weight="bold" size={15} tone="primary">
-                      항목 더하기
-                    </AppText>
-                  </Pressable>
-                </View>
-
-                {items.map((item, idx) => (
-                  <PredictedItemFields
-                    key={idx}
-                    item={item}
-                    onChange={(patch) => updateItem(idx, patch)}
-                    onRemove={() => removeItem(idx)}
+                <AppText weight="bold" size={18}>
+                  이 일정에 쓴 돈
+                </AppText>
+                {linkedTxs.map((tx) => (
+                  <SpendRow
+                    key={tx.id}
+                    transaction={tx}
+                    action="빼기"
+                    onPress={() => openExpense(tx)}
+                    onAction={() => updateTransaction(tx.id, { eventId: undefined })}
                   />
                 ))}
-
-                {!dateValid && (
-                  <AppText size={15} tone="critical">
-                    날짜는 2026-12-26처럼 적고, 끝나는 날은 시작하는 날보다 빠를 수 없어요
-                  </AppText>
-                )}
-                <WideButton label="바꾼 내용 저장" disabled={!canSave} onPress={handleSave} />
-                {savedMessage && (
-                  <AppText weight="medium" size={15} tone="good" accessibilityLiveRegion="polite">
-                    {savedMessage}
-                  </AppText>
+              </>
+            )}
+            {candidateTxs.length > 0 && (
+              <>
+                <AppText weight="bold" size={18} style={linkedTxs.length > 0 && styles.nextTitle}>
+                  이 무렵에 쓴 돈
+                </AppText>
+                <AppText size={15} tone="ink-2" style={styles.sectionNote}>
+                  이 일정에 쓴 돈이면 넣어 주세요
+                </AppText>
+                {shownCandidates.map((tx) => (
+                  <SpendRow
+                    key={tx.id}
+                    transaction={tx}
+                    action="넣기"
+                    onAction={() => updateTransaction(tx.id, { eventId: event.id })}
+                  />
+                ))}
+                {shownCandidates.length < candidateTxs.length && (
+                  <WideButton
+                    label={`${candidateTxs.length - shownCandidates.length}개 더 보기`}
+                    kind="sub"
+                    onPress={() => setAllCandidates(true)}
+                  />
                 )}
               </>
             )}
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        )}
+
+        <View style={styles.section}>
+          <View style={styles.editRow}>
+            <WideButton
+              label={editing ? "접기" : "일정 고치기"}
+              kind="sub"
+              onPress={() => {
+                setSavedMessage(null);
+                setEditing((prev) => !prev);
+              }}
+              style={styles.flex}
+            />
+            <WideButton label="지우기" kind="sub" onPress={handleDeleteEvent} style={styles.flex} />
+          </View>
+
+          {editing && (
+            <>
+              <Field label="제목">
+                <Input
+                  value={title}
+                  onChangeText={(v) => {
+                    setSavedMessage(null);
+                    setTitle(v);
+                  }}
+                />
+              </Field>
+
+              <View style={styles.editRow}>
+                <Field label="시작하는 날" style={styles.flex}>
+                  <Input
+                    value={startDate}
+                    onChangeText={(v) => {
+                      setSavedMessage(null);
+                      setStartDate(v);
+                    }}
+                    autoCapitalize="none"
+                  />
+                </Field>
+                <Field label="끝나는 날" style={styles.flex}>
+                  <Input
+                    value={endDate}
+                    onChangeText={(v) => {
+                      setSavedMessage(null);
+                      setEndDate(v);
+                    }}
+                    autoCapitalize="none"
+                  />
+                </Field>
+              </View>
+
+              <Field label="장소 (선택)">
+                <Input
+                  value={location}
+                  onChangeText={(v) => {
+                    setSavedMessage(null);
+                    setLocation(v);
+                  }}
+                  placeholder="예: 성수동"
+                />
+              </Field>
+
+              <Field label="일정 종류">
+                <View style={styles.chips}>
+                  {EVENT_TYPES.map((type) => (
+                    <Chip
+                      key={type}
+                      label={EVENT_TYPE_LABEL[type]}
+                      active={eventType === type}
+                      onPress={() => {
+                        setSavedMessage(null);
+                        setEventType(type);
+                      }}
+                    />
+                  ))}
+                </View>
+              </Field>
+
+              <View style={styles.itemsTitle}>
+                <AppText weight="medium" size={14} tone="ink-2">
+                  예상 항목, 모두 {formatWon(draftTotal)}
+                </AppText>
+                <Pressable onPress={addItem} hitSlop={10} accessibilityRole="button">
+                  <AppText weight="bold" size={15} tone="primary">
+                    항목 더하기
+                  </AppText>
+                </Pressable>
+              </View>
+
+              {items.map((item, idx) => (
+                <PredictedItemFields
+                  key={idx}
+                  item={item}
+                  onChange={(patch) => updateItem(idx, patch)}
+                  onRemove={() => removeItem(idx)}
+                />
+              ))}
+
+              {!dateValid && (
+                <AppText size={15} tone="critical">
+                  날짜는 2026-12-26처럼 적고, 끝나는 날은 시작하는 날보다 빠를 수 없어요
+                </AppText>
+              )}
+              <WideButton label="바꾼 내용 저장" disabled={!canSave} onPress={handleSave} />
+              {savedMessage && (
+                <AppText weight="medium" size={15} tone="good" accessibilityLiveRegion="polite">
+                  {savedMessage}
+                </AppText>
+              )}
+            </>
+          )}
+        </View>
+      </FormScreen>
 
       <ExpenseEditorModal
         visible={expenseModalVisible}
@@ -562,7 +559,6 @@ function PredictedItemFields({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   flex: { flex: 1 },
   missing: { flex: 1, justifyContent: "center", paddingHorizontal: 22, gap: 6 },
   missingText: { marginBottom: 16 },
