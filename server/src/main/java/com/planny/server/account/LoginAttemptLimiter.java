@@ -61,16 +61,17 @@ class LoginAttemptLimiter {
         });
     }
 
-    /** 비밀번호가 틀렸을 때. 잡아 둔 시도를 실패로 확정한다. */
-    void recordFailure(String email) {
+    /** 비밀번호가 틀렸을 때. 잡아 둔 시도를 실패로 확정하고, 이번 실패로 로그인이 막혔으면 true를 돌려준다. */
+    boolean recordFailure(String email) {
         Instant now = clock.instant();
-        attempts.asMap().compute(email, (key, recorded) -> {
+        Attempts updated = attempts.asMap().compute(email, (key, recorded) -> {
             Attempts current = recorded == null ? Attempts.NONE : recorded;
             int count = current.count() + 1;
             Instant lockedUntil = count >= properties.maxLoginFailures()
                     ? now.plus(properties.loginLockDuration()) : current.lockedUntil();
             return new Attempts(count, lockedUntil, Math.max(0, current.inFlight() - 1));
         });
+        return updated.count() >= properties.maxLoginFailures();
     }
 
     /** 로그인에 성공했을 때. 실패 횟수를 지운다. 아직 확인 중인 다른 시도는 그대로 둔다. */

@@ -3,6 +3,7 @@ package com.planny.server.account;
 import com.planny.server.shared.ApiException;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,19 +24,22 @@ class AuthService {
 
     private final LoginAttemptLimiter loginAttempts;
 
+    private final SecurityEventRecorder securityEvents;
+
     /** 없는 이메일로 로그인해도 비밀번호를 확인하는 시간이 같도록 쓰는 해시 */
     private final String dummyPasswordHash;
 
     AuthService(UserRepository users, PasswordEncoder passwordEncoder, TokenService tokens,
-            LoginAttemptLimiter loginAttempts) {
+            LoginAttemptLimiter loginAttempts, SecurityEventRecorder securityEvents) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.tokens = tokens;
         this.loginAttempts = loginAttempts;
+        this.securityEvents = securityEvents;
         this.dummyPasswordHash = encode("planny-dummy-password");
     }
 
-    TokenResponse signup(SignupRequest request) {
+    TokenResponse signup(SignupRequest request, String clientAddress) {
         String email = normalizeEmail(request.email());
         if (users.existsByEmail(email)) {
             throw emailTaken();
@@ -49,10 +53,12 @@ class AuthService {
             // 같은 이메일로 동시에 가입한 경우
             throw emailTaken();
         }
-        return tokens.startSession(user.getId());
+        TokenResponse response = tokens.startSession(user.getId());
+        securityEvents.record(SecurityEventType.SIGNED_UP, user.getId(), clientAddress);
+        return response;
     }
 
-    TokenResponse login(LoginRequest request) {
+    TokenResponse login(LoginRequest request, String clientAddress) {
         String email = normalizeEmail(request.email());
         // 느린 해시 계산 전에 시도를 먼저 잡아야 동시에 온 요청이 한도를 넘어 비밀번호를 시험하지 못한다
         loginAttempts.begin(email);
@@ -63,13 +69,20 @@ class AuthService {
             boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
             if (user.isEmpty() || !passwordMatches) {
                 settled = true;
-                loginAttempts.recordFailure(email);
+                boolean locked = loginAttempts.recordFailure(email);
+                UUID userId = user.map(User::getId).orElse(null);
+                securityEvents.record(SecurityEventType.LOGIN_FAILED, userId, clientAddress);
+                if (locked) {
+                    securityEvents.record(SecurityEventType.ACCOUNT_LOCKED, userId, clientAddress);
+                }
                 // 이메일이 없는지 비밀번호가 틀렸는지 구분해서 알려 주지 않는다
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "이메일이나 비밀번호가 맞지 않습니다.");
             }
             settled = true;
             loginAttempts.recordSuccess(email);
-            return tokens.startSession(user.get().getId());
+            TokenResponse response = tokens.startSession(user.get().getId());
+            securityEvents.record(SecurityEventType.LOGIN_SUCCEEDED, user.get().getId(), clientAddress);
+            return response;
         }
         finally {
             if (!settled) {
