@@ -58,7 +58,9 @@ export default function BoxScreen() {
   }, [focused, index, messages.length, reduceMotion, stacked]);
 
   const selected = box.items.find((i) => i.id === selectedId) ?? null;
-  const shown = selected ?? defaultBoxItem(box.items);
+  // 남는 돈만 있는 상자는 아직 아무것도 적지 않은 상태라, 첫 지출을 적는 버튼을 보여 준다
+  const blank = box.items.every((i) => i.kind === "left");
+  const shown = selected ?? (blank ? null : defaultBoxItem(box.items));
   const label = shown ? itemLabel(shown, monthNumber) : null;
   const canOpen = shown !== null && shown.kind !== "left" && (shown.eventId !== undefined || shown.date !== null);
 
@@ -86,9 +88,20 @@ export default function BoxScreen() {
         <AppText weight="bold" size={17}>
           {monthNumber}월
         </AppText>
-        <Pressable onPress={() => router.navigate("/settings")} hitSlop={10} accessibilityRole="button">
+        <Pressable
+          onPress={() => router.navigate("/settings")}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityHint="설정에서 예산을 바꿔요"
+          style={styles.budget}
+        >
           <AppText weight="medium" size={15} tone="ink-2">
             예산 {formatCompact(forecast.budget)}원
+          </AppText>
+        </Pressable>
+        <Pressable onPress={() => setExpenseModalVisible(true)} hitSlop={12} accessibilityRole="button">
+          <AppText weight="bold" size={15} tone="primary">
+            지출 적기
           </AppText>
         </Pressable>
       </View>
@@ -116,7 +129,11 @@ export default function BoxScreen() {
           accessibilityValue={label ? `${label.title} ${label.amount}` : ""}
         />
         <View pointerEvents="none" style={styles.legend}>
-          <BoxLegend over={over} treat={box.treat !== null} empty={box.items.length === 0} />
+          <BoxLegend
+            over={over}
+            treat={box.treat !== null}
+            later={box.items.some((i) => i.kind !== "spent" && i.kind !== "left")}
+          />
         </View>
       </View>
 
@@ -157,29 +174,22 @@ function itemLabel(item: BoxItem, month: number): { title: string; amount: strin
 }
 
 /** 그림을 처음 보는 사람을 위한 한 줄 설명 */
-function BoxLegend({ over, treat, empty }: { over: boolean; treat: boolean; empty: boolean }) {
-  if (empty) return null;
-  if (over) {
-    return (
-      <AppText size={14} tone="ink-2">
-        <AppText weight="bold" size={14} tone="critical">
-          점선
-        </AppText>
-        이 예산이에요. 흐린 물건은 앞으로 쓸 돈이에요
+function BoxLegend({ over, treat, later }: { over: boolean; treat: boolean; later: boolean }) {
+  const line = (rest: string) => (
+    <AppText size={14} tone="ink-2">
+      <AppText weight="bold" size={14} tone={over ? "critical" : "primary"}>
+        점선
       </AppText>
-    );
-  }
+      {rest}
+    </AppText>
+  );
+  const laterText = "흐린 물건은 앞으로 쓸 돈이에요";
+  if (over) return line(later ? `이 예산이에요. ${laterText}` : "이 예산이에요");
+  if (treat) return line(later ? `은 남는 돈, ${laterText}` : "은 남는 돈이에요");
+  if (!later) return null;
   return (
     <AppText size={14} tone="ink-2">
-      {treat && (
-        <>
-          <AppText weight="bold" size={14} tone="primary">
-            점선
-          </AppText>
-          은 남는 돈,{" "}
-        </>
-      )}
-      흐린 물건은 앞으로 쓸 돈이에요
+      {laterText}
     </AppText>
   );
 }
@@ -189,9 +199,10 @@ const styles = StyleSheet.create({
   top: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 10,
     paddingHorizontal: 22,
   },
+  budget: { flex: 1 },
   boxArea: { flex: 1 },
   legend: { position: "absolute", left: 22, right: 22, top: 8 },
   bar: {
