@@ -24,29 +24,45 @@ class AuthIpRateLimiter {
 
     private final FixedWindowLimiter signupLimiter;
 
-    AuthIpRateLimiter(AuthRateLimitProperties properties, Clock clock) {
+    private final SecurityEventRecorder securityEvents;
+
+    AuthIpRateLimiter(AuthRateLimitProperties properties, SecurityEventRecorder securityEvents, Clock clock) {
         this.loginLimiter = new FixedWindowLimiter(
                 properties.loginMaxRequests(), properties.loginWindow(), properties.maxKeys(), clock);
         this.signupLimiter = new FixedWindowLimiter(
                 properties.signupMaxRequests(), properties.signupWindow(), properties.maxKeys(), clock);
+        this.securityEvents = securityEvents;
     }
 
     void checkLogin(String clientAddress) {
-        enforce(loginLimiter, clientAddress);
+        enforce(loginLimiter, SecurityEventType.LOGIN_RATE_LIMITED, clientAddress);
     }
 
     void checkSignup(String clientAddress) {
-        enforce(signupLimiter, clientAddress);
+        enforce(signupLimiter, SecurityEventType.SIGNUP_RATE_LIMITED, clientAddress);
     }
 
-    private static void enforce(FixedWindowLimiter limiter, String clientAddress) {
-        long retryAfterSec = limiter.check(clientAddress);
-        if (retryAfterSec > 0) {
+    private void enforce(FixedWindowLimiter limiter, SecurityEventType blockedEvent, String clientAddress) {
+        Decision decision = limiter.check(clientAddress);
+        if (decision.retryAfterSec() > 0) {
+            // 막힌 뒤에도 계속 보내는 요청까지 모두 남기면 공격자가 DB를 채울 수 있어서 처음 한 번만 남긴다
+            if (decision.firstBlock()) {
+                securityEvents.record(blockedEvent, null, clientAddress);
+            }
             var ex = new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_REQUESTS",
                     "요청이 너무 많습니다. 잠시 뒤에 다시 시도해 주세요.");
-            ex.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(retryAfterSec));
+            ex.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(decision.retryAfterSec()));
             throw ex;
         }
+    }
+
+    /**
+     * @param retryAfterSec 허용이면 0, 한도 초과면 다시 시도해도 되는 시점까지 남은 초(1 이상)
+     * @param firstBlock 이번 집계 창에서 처음 막은 요청인지
+     */
+    private record Decision(long retryAfterSec, boolean firstBlock) {
+
+        static final Decision ALLOWED = new Decision(0L, false);
     }
 
     private static final class FixedWindowLimiter {
@@ -74,8 +90,7 @@ class AuthIpRateLimiter {
             this.lastSweepMillis = clock.millis();
         }
 
-        /** 허용이면 0, 한도 초과면 다시 시도해도 되는 시점까지 남은 초(1 이상)를 돌려준다. */
-        synchronized long check(String key) {
+        synchronized Decision check(String key) {
             long now = clock.millis();
             if (now - lastSweepMillis >= windowMillis) {
                 sweep(now);
@@ -97,10 +112,12 @@ class AuthIpRateLimiter {
             }
             if (entry.count >= limit) {
                 long remainingMillis = Math.max(1L, entry.resetAtMillis - now);
-                return Math.max(1L, (remainingMillis + 999L) / 1000L);
+                boolean firstBlock = !entry.blocked;
+                entry.blocked = true;
+                return new Decision(Math.max(1L, (remainingMillis + 999L) / 1000L), firstBlock);
             }
             entry.count++;
-            return 0L;
+            return Decision.ALLOWED;
         }
 
         private boolean isFull() {
@@ -121,6 +138,9 @@ class AuthIpRateLimiter {
     private static final class WindowEntry {
 
         private int count;
+
+        /** 이번 집계 창에서 이미 한 번 막았는지 */
+        private boolean blocked;
 
         private final long resetAtMillis;
 

@@ -3,6 +3,12 @@ package com.planny.server.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.planny.server.MutableClock;
 import com.planny.server.shared.ApiException;
@@ -19,6 +25,8 @@ import org.springframework.http.HttpStatus;
 class AuthIpRateLimiterTests {
 
     private final MutableClock clock = new MutableClock(Instant.parse("2026-12-17T00:00:00Z"));
+
+    private final SecurityEventRecorder securityEvents = mock(SecurityEventRecorder.class);
 
     @Test
     void propertiesHaveDocumentedDefaultsWhenNotConfigured() {
@@ -41,7 +49,7 @@ class AuthIpRateLimiterTests {
     void blocksAfterLimitAndResetsWhenWindowPasses() {
         var limiter = new AuthIpRateLimiter(
                 new AuthRateLimitProperties(2, Duration.ofMinutes(1), 1, Duration.ofMinutes(5), 10, "", List.of()),
-                clock);
+                securityEvents, clock);
 
         limiter.checkLogin("203.0.113.1");
         limiter.checkLogin("203.0.113.1");
@@ -68,7 +76,7 @@ class AuthIpRateLimiterTests {
     void doesNotEvictExistingEntriesWhenKeyLimitIsReached() {
         var limiter = new AuthIpRateLimiter(
                 new AuthRateLimitProperties(1, Duration.ofMinutes(1), 1, Duration.ofMinutes(1), 2, "", List.of()),
-                clock);
+                securityEvents, clock);
 
         limiter.checkLogin("203.0.113.1");
         limiter.checkLogin("203.0.113.2");
@@ -82,5 +90,25 @@ class AuthIpRateLimiterTests {
         clock.advance(Duration.ofMinutes(1));
         assertThatCode(() -> limiter.checkLogin("203.0.113.5")).doesNotThrowAnyException();
         assertThatCode(() -> limiter.checkLogin("203.0.113.6")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void recordsOnlyTheFirstBlockInEachWindow() {
+        var limiter = new AuthIpRateLimiter(
+                new AuthRateLimitProperties(1, Duration.ofMinutes(1), 1, Duration.ofMinutes(5), 10, "", List.of()),
+                securityEvents, clock);
+        limiter.checkLogin("203.0.113.7");
+        verify(securityEvents, never()).record(any(), any(), anyString());
+
+        for (int i = 0; i < 20; i++) {
+            assertThatThrownBy(() -> limiter.checkLogin("203.0.113.7")).isInstanceOf(ApiException.class);
+        }
+        verify(securityEvents, times(1)).record(SecurityEventType.LOGIN_RATE_LIMITED, null, "203.0.113.7");
+
+        // 집계 창이 바뀐 뒤 다시 막히면 새로 한 번 남긴다
+        clock.advance(Duration.ofMinutes(1));
+        limiter.checkLogin("203.0.113.7");
+        assertThatThrownBy(() -> limiter.checkLogin("203.0.113.7")).isInstanceOf(ApiException.class);
+        verify(securityEvents, times(2)).record(SecurityEventType.LOGIN_RATE_LIMITED, null, "203.0.113.7");
     }
 }
