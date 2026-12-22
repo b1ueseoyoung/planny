@@ -4,7 +4,6 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -68,7 +67,7 @@ export default function AuthScreen() {
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: colors.page }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior="padding"
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={[styles.segment, { backgroundColor: colors["surface-2"] }]}>

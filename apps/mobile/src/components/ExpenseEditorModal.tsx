@@ -7,7 +7,6 @@ import { useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -90,7 +89,7 @@ function ExpenseEditorForm({
   return (
     <KeyboardAvoidingView
       style={[styles.backdrop, { backgroundColor: "rgba(0, 0, 0, 0.6)" }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior="padding"
     >
       <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.line }]}>
         <View style={styles.header}>

@@ -7,7 +7,6 @@ import { useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -47,7 +46,7 @@ export function OnboardingModal({ visible, onPressLogin }: OnboardingModalProps)
     <Modal visible={visible} animationType="fade" transparent statusBarTranslucent>
       <KeyboardAvoidingView
         style={[styles.backdrop, { backgroundColor: "rgba(0, 0, 0, 0.65)" }]}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
       >
         <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.line }]}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>

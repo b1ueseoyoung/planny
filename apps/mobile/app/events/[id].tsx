@@ -18,7 +18,6 @@ import { useMemo, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -193,7 +192,7 @@ function EventDetailEditor({ event }: { event: CalendarEvent }) {
     <>
       <KeyboardAvoidingView
         style={[styles.container, { backgroundColor: colors.page }]}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
       >
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           {/* 예상 vs 실제 비교 카드 */}
