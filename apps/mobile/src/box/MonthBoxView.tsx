@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import type { BoxItem } from "@planny/core/month-box";
 import { useAppTheme } from "@/theme/ThemeProvider";
+import { LeavingItem } from "./LeavingItem";
 import { PileItemView } from "./PileItemView";
 import { itemAt, type PileSize, type PlacedItem } from "./pile";
 import { usePile } from "./usePile";
@@ -24,6 +25,8 @@ export interface MonthBoxViewProps {
   /** 이미 쌓여 있는 물건 (일정 추가 화면) */
   resting?: PlacedItem[];
   perWon?: number;
+  /** 새 물건에 자리를 내주고 사라지는 점선 물건 (일정 추가 화면) */
+  leaving?: PlacedItem[];
   selectedId: string | null;
   onSelect: (id: string) => void;
   /** 남는 돈 물건을 진짜 물건으로 보여 줄지 */
@@ -41,6 +44,8 @@ export interface MonthBoxViewProps {
   style?: StyleProp<ViewStyle>;
 }
 
+const baseId = (id: string) => id.split("#")[0];
+
 /** 예산을 넘겼을 때 선 위로 보여 줄 높이 */
 const OVERFLOW = 28;
 
@@ -49,6 +54,7 @@ export function MonthBoxView({
   capacity,
   resting,
   perWon,
+  leaving,
   selectedId,
   onSelect,
   eaten,
@@ -130,12 +136,14 @@ export function MonthBoxView({
     >
       <View pointerEvents="none" style={[styles.clip, { top: -overflow }]}>
         <View style={[styles.stage, { top: overflow }]}>
+          {result && !reduceMotion && leaving?.map((item) => <LeavingItem key={item.id} item={item} clock={clock} />)}
           {placed.map((item) => (
             <PileItemView
               key={item.id}
               item={item}
               clock={clock}
-              selected={item.id === selectedId}
+              // 큰 지출은 여러 개로 나눠 그리므로, 하나를 고르면 나머지 조각도 함께 고른 것으로 본다
+              selected={selectedId !== null && baseId(item.id) === baseId(selectedId)}
               eaten={eaten}
               order={item.kind === "left" ? Number(item.id.split("_")[1]) : 0}
               reduceMotion={reduceMotion === true}

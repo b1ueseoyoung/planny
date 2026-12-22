@@ -23,6 +23,8 @@ export interface PileRequest {
 
 export interface PileResult {
   key: string;
+  /** 이 결과를 만든 물건 목록. 새 목록을 넘긴 직후에는 아직 앞 목록의 결과일 수 있다 */
+  items: BoxItem[];
   pile: Pile;
 }
 
@@ -55,7 +57,7 @@ export function usePile(options: PileRequest): PileResult | null {
       cache.delete(key);
       cache.set(key, pile);
       if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
-      setResult({ key, pile });
+      setResult({ key, items: input.falling, pile });
     };
 
     const saved = cache.get(key);
