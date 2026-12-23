@@ -27,10 +27,11 @@ function RootNavigator() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        {/* 제목은 화면 안에 크게 있어서 위쪽 띠에는 비워 둔다 */}
         <Stack.Screen
           name="auth"
           options={{
-            title: "로그인 · 회원가입",
+            title: "",
             headerBackTitle: "닫기",
             presentation: "modal",
           }}
@@ -38,7 +39,6 @@ function RootNavigator() {
         <Stack.Screen
           name="events/[id]"
           options={{
-            // 제목은 화면 안에 크게 있어서 위쪽 띠에는 비워 둔다
             title: "",
             headerBackTitle: "뒤로",
           }}
