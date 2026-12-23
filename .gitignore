@@ -33,6 +33,8 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example
+deploy/.env.prod
+!deploy/.env.prod.example
 
 # vercel
 .vercel
@@ -46,3 +48,13 @@ next-env.d.ts
 
 # 합성 데이터 평가 결과 (실행할 때 로컬에 생성)
 /evals/prediction/results/
+
+# 운영 DB 백업 파일과 서명 키는 저장소에 올리지 않는다
+/deploy/backups/
+*.dump
+*.sql.gz
+*.p8
+*.p12
+*.jks
+*.keystore
+

@@ -1,0 +1,41 @@
+# Caddy 자동 HTTPS(Let's Encrypt) + 신뢰 리버스 프록시 설정
+#
+# - Caddy가 인터넷의 첫 관문일 때 `header_up X-Forwarded-For {remote_host}`로
+#   클라이언트가 위조해 보낸 X-Forwarded-For 헤더를 덮어쓰고 실제 TCP 접속 IP만 전달합니다.
+# - Cloudflare 등 앞단 CDN/로드밸런서를 추가로 둘 경우에는 global options에
+#   `servers { trusted_proxies static <CDN_CIDR> }`를 넣고 `{client_ip}`를 사용하세요.
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$WEB_DOMAIN} {
+	encode zstd gzip
+
+	# PUT /app-data 한도(8MB)에 맞춰 본문 크기를 제한한다
+	request_body {
+		max_size 8MB
+	}
+
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+	}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	request_body {
+		max_size 8MB
+	}
+
+	reverse_proxy server:8080 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+	}
+}
