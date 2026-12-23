@@ -2,11 +2,13 @@ import { dailyBaselineTotal, hasDailyBaseline } from "@planny/core/daily-baselin
 import { formatWon } from "@planny/core/format";
 import { useAppData } from "@planny/store";
 import { Link, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Linking, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { MobileAiCreditSummary } from "@/api/ai-credits";
 import { AppText } from "@/components/AppText";
 import { FormScreen } from "@/components/FormScreen";
+import { fetchMobileAiCredits } from "@/platform/mobile-platform";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import type { ThemePreference } from "@/theme/colors";
 import { FONTS } from "@/theme/typography";
@@ -39,6 +41,18 @@ export default function SettingsScreen() {
   const [profileSaved, setProfileSaved] = useState(false);
   const [busyAction, setBusyAction] = useState<"logout" | "delete" | "retry" | null>(null);
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
+  const [aiCredits, setAiCredits] = useState<MobileAiCreditSummary | null>(null);
+
+  useEffect(() => {
+    if (!auth.authenticated) return;
+    let active = true;
+    void fetchMobileAiCredits().then((summary) => {
+      if (active && summary) setAiCredits(summary);
+    });
+    return () => {
+      active = false;
+    };
+  }, [auth.authenticated]);
 
   const nameInput = nameDraft ?? data.userName;
   const budgetInput = budgetDraft ?? String(data.budget);
@@ -264,6 +278,23 @@ export default function SettingsScreen() {
               </AppText>
             </View>
 
+            {aiCredits && (
+              <View style={[styles.syncBanner, { backgroundColor: colors["surface-2"] }]}>
+                <View style={styles.creditRow}>
+                  <AppText weight="medium" size={13} tone="ink-2">
+                    이번 달 AI 크레딧
+                  </AppText>
+                  <AppText weight="bold" size={13} tone="primary">
+                    {aiCredits.monthlyRemaining} / {aiCredits.monthlyLimit}
+                  </AppText>
+                </View>
+                <AppText size={12} tone="muted">
+                  오늘 일정 예상 AI {aiCredits.dailyPredictRemaining}/{aiCredits.dailyPredictLimit} ·{" "}
+                  {aiCredits.resetDate} 초기화
+                </AppText>
+              </View>
+            )}
+
             {(auth.pendingSyncCount > 0 || auth.syncError) && (
               <View style={[styles.syncBanner, { backgroundColor: colors["surface-2"] }]}>
                 <AppText size={13} tone={auth.syncError ? "warning" : "ink-2"}>
@@ -443,6 +474,12 @@ const styles = StyleSheet.create({
   syncBanner: {
     borderRadius: 12,
     padding: 12,
+    gap: 8,
+  },
+  creditRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: 8,
   },
   smallButton: {

@@ -8,6 +8,7 @@ import type { AppPlatform } from "@planny/core/platform";
 import type { PredictRequest, PredictResponse } from "@planny/core/types";
 import * as Crypto from "expo-crypto";
 import { Alert, AppState } from "react-native";
+import { createMobileAiCreditsFetcher, type MobileAiCreditSummary } from "../api/ai-credits";
 import { createMobileApi, normalizeApiBaseUrl } from "../api/mobile-api";
 import { createMobilePredictor } from "../api/predict-event";
 import { createSingleFlightRefresher, type SingleFlightRefresher } from "../auth/token-refresher";
@@ -38,6 +39,7 @@ function confirmAsync(message: string): Promise<boolean> {
 let cachedRefresher: SingleFlightRefresher | null | undefined;
 let cachedPlatform: AppPlatform | null = null;
 let cachedPredictor: ((req: PredictRequest, authenticated: boolean) => Promise<PredictResponse>) | null = null;
+let cachedCreditsFetcher: (() => Promise<MobileAiCreditSummary | null>) | null = null;
 
 function getSharedRefresher(): SingleFlightRefresher | null {
   if (cachedRefresher === undefined) {
@@ -86,4 +88,16 @@ export function predictMobileEvent(req: PredictRequest, authenticated: boolean):
     });
   }
   return cachedPredictor(req, authenticated);
+}
+
+/** 로그인 사용자의 이번 달 AI 크레딧 잔여량과 오늘 일정 예상 한도를 조회한다 */
+export function fetchMobileAiCredits(): Promise<MobileAiCreditSummary | null> {
+  if (!cachedCreditsFetcher) {
+    cachedCreditsFetcher = createMobileAiCreditsFetcher({
+      apiBaseUrl: getConfiguredApiUrl(),
+      tokenStore: mobileTokenStore,
+      refresher: getSharedRefresher(),
+    });
+  }
+  return cachedCreditsFetcher();
 }
