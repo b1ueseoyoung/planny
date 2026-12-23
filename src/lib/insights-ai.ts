@@ -71,7 +71,12 @@ function buildInsightsPrompt(req: InsightsAiRequest): string {
 
 export async function generateAiInsightsSummary(
   req: InsightsAiRequest,
-  options: { allowAi?: () => boolean; deniedNotice?: string } = {},
+  options: {
+    allowAi?: () => boolean | Promise<boolean>;
+    deniedNotice?: string;
+    getDeniedNotice?: () => string | undefined;
+    onAiFailed?: () => void | Promise<void>;
+  } = {},
 ): Promise<InsightsAiResponse> {
   const { activeProvider } = getPredictStatus();
   if (activeProvider === "rules") {
@@ -83,11 +88,11 @@ export async function generateAiInsightsSummary(
     };
   }
 
-  if (options.allowAi && !options.allowAi()) {
+  if (options.allowAi && !(await options.allowAi())) {
     return {
       summary: req.fallbackNarrative,
       source: "rules",
-      notice: options.deniedNotice ?? "AI 사용 한도를 넘어 규칙 요약을 보여드려요",
+      notice: options.getDeniedNotice?.() ?? options.deniedNotice ?? "AI 사용 한도를 넘어 규칙 요약을 보여드려요",
     };
   }
 
@@ -150,6 +155,7 @@ export async function generateAiInsightsSummary(
     throw new Error("Claude 코칭 응답이 비어 있어요");
   } catch (error) {
     logAiFailure("insights/summary", error);
+    await options.onAiFailed?.();
     return {
       summary: req.fallbackNarrative,
       source: "rules",

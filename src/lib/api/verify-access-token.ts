@@ -25,7 +25,7 @@ interface CachedJwks {
 }
 
 export type AccessTokenCheck =
-  | { status: "authenticated"; userId: string }
+  | { status: "authenticated"; userId: string; accessToken: string }
   | { status: "unauthenticated"; reason: "missing" | "invalid"; hasBearerHeader: boolean }
   | { status: "server-not-configured" };
 
@@ -190,7 +190,7 @@ export async function verifyAiRequestAuth(request: Request): Promise<AccessToken
   if (bearer !== null) {
     const userId = await verifier.verifyToken(bearer);
     return userId
-      ? { status: "authenticated", userId }
+      ? { status: "authenticated", userId, accessToken: bearer }
       : { status: "unauthenticated", reason: "invalid", hasBearerHeader: true };
   }
 
@@ -207,7 +207,7 @@ export async function verifyAiRequestAuth(request: Request): Promise<AccessToken
 
   if (accessToken) {
     const userId = await verifier.verifyToken(accessToken);
-    if (userId) return { status: "authenticated", userId };
+    if (userId) return { status: "authenticated", userId, accessToken };
   }
 
   if (refreshToken) {
@@ -215,7 +215,7 @@ export async function verifyAiRequestAuth(request: Request): Promise<AccessToken
     if (refreshed.kind === "ok") {
       await setAuthCookies(refreshed.tokens).catch(() => undefined);
       const userId = await verifier.verifyToken(refreshed.tokens.accessToken);
-      if (userId) return { status: "authenticated", userId };
+      if (userId) return { status: "authenticated", userId, accessToken: refreshed.tokens.accessToken };
     }
   }
 
