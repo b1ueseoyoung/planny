@@ -109,7 +109,7 @@ class MeTests {
                 .hasStatusOk()
                 .bodyJson()
                 .isStrictlyEqualTo("""
-                        {"fixedExpenses":[],"monthlyBudgets":{},"savedGoals":{},"excludedCategories":[]}""");
+                        {"fixedExpenses":[],"monthlyBudgets":{},"savedGoals":{},"excludedCategories":[],"dailyBaseline":{}}""");
 
         String body = """
                 {
@@ -118,7 +118,8 @@ class MeTests {
                   ],
                   "monthlyBudgets": {"2026-12": 1500000},
                   "savedGoals": {"2026-12": {"delivery": 0.3, "cafe": 0.2}},
-                  "excludedCategories": ["transport", "grocery"]
+                  "excludedCategories": ["transport", "grocery"],
+                  "dailyBaseline": {"meal": 13000, "transport": 4000}
                 }""";
 
         assertThat(mvc.put().uri("/api/v1/me/preferences").header(HttpHeaders.AUTHORIZATION, user.bearer())
