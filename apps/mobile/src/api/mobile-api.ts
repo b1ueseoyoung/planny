@@ -12,6 +12,7 @@ import {
   type SingleFlightRefresher,
 } from "../auth/token-refresher";
 import type { AuthTokens, SecureTokenStore } from "../auth/token-store";
+import { timedFetch } from "./fetch-with-timeout";
 
 export interface MobileApiOptions {
   /** Spring Boot API 서버 주소 (예: https://api.planny.example). 비어 있으면 기기 전용 모드로 동작한다 */
@@ -55,7 +56,7 @@ function jsonInit(method: string, body: unknown): RequestInit {
 export function createMobileApi(options: MobileApiOptions): PlannyApi {
   const baseUrl = normalizeApiBaseUrl(options.baseUrl);
   const { tokenStore } = options;
-  const doFetch: FetchLike = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+  const doFetch: FetchLike = options.fetchImpl ?? timedFetch;
   const refresher =
     options.refresher !== undefined
       ? options.refresher
