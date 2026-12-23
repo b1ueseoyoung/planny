@@ -84,10 +84,12 @@ test("toStrictOpenAiSchema가 UnderstoodEventSchema를 OpenAI strict JSON Schema
   checkAllObjects(strict);
 });
 
-test("OpenAI 클라이언트가 Bearer 인증·strict 스키마·추론 모델 temperature 생략·HTTP 상태 전파를 지켜요", async () => {
-  assert.equal(supportsCustomTemperature(DEFAULT_OPENAI_MODEL), true);
+test("OpenAI 클라이언트가 gpt-6-luna 기본값·Bearer 인증·developer 역할·reasoning_effort·HTTP 상태 전파를 지켜요", async () => {
+  assert.equal(DEFAULT_OPENAI_MODEL, "gpt-6-luna");
+  assert.equal(supportsCustomTemperature("gpt-6-luna"), false);
   assert.equal(supportsCustomTemperature("gpt-5-mini"), false);
   assert.equal(supportsCustomTemperature("o3-mini"), false);
+  assert.equal(supportsCustomTemperature("gpt-4.1-mini"), true);
 
   const capturedBodies: Record<string, unknown>[] = [];
   let capturedAuth = "";
@@ -101,9 +103,9 @@ test("OpenAI 클라이언트가 Bearer 인증·strict 스키마·추론 모델 t
     });
   };
 
+  // 기본 모델(gpt-6-luna): developer 역할, reasoning_effort="none", temperature 미전송
   const structured = await callOpenAiStructured({
     apiKey: "sk-secret-value",
-    model: "gpt-4.1-mini",
     system: "sys",
     prompt: "usr",
     schemaName: "sample",
@@ -114,13 +116,16 @@ test("OpenAI 클라이언트가 Bearer 인증·strict 스키마·추론 모델 t
   });
   assert.deepEqual(structured, { ok: true });
   assert.equal(capturedAuth, "Bearer sk-secret-value");
-  assert.equal(capturedBodies[0].temperature, 0.2);
+  assert.equal(capturedBodies[0].model, "gpt-6-luna");
+  assert.equal(capturedBodies[0].reasoning_effort, "none");
+  assert.equal("temperature" in capturedBodies[0], false);
   assert.equal(capturedBodies[0].max_completion_tokens, 200);
+  assert.equal((capturedBodies[0].messages as Array<{ role: string }>)[0].role, "developer");
 
-  // 추론 계열 모델(gpt-5-mini)은 temperature를 보내지 않는다
+  // 비추론 구형 모델은 system 역할과 temperature를 전달한다
   await callOpenAiText({
     apiKey: "sk-secret-value",
-    model: "gpt-5-mini",
+    model: "gpt-4.1-mini",
     system: "sys",
     prompt: "usr",
     maxCompletionTokens: 150,
@@ -130,7 +135,8 @@ test("OpenAI 클라이언트가 Bearer 인증·strict 스키마·추론 모델 t
       return Response.json({ choices: [{ message: { content: "안녕 테스트 답변이에요." } }] });
     },
   });
-  assert.equal("temperature" in capturedBodies[1], false);
+  assert.equal(capturedBodies[1].temperature, 0.3);
+  assert.equal((capturedBodies[1].messages as Array<{ role: string }>)[0].role, "system");
 
   // 429 오류 시 status를 전파하고 API 키를 오류 메시지에 노출하지 않는다
   await assert.rejects(

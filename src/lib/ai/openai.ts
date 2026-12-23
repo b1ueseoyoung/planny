@@ -1,16 +1,34 @@
 // 서버 전용: OpenAI Chat Completions REST API 호출 유틸리티.
 // 추가 SDK 없이 Node 내장 fetch를 사용하고, API 키나 원문 응답을 로그·오류 메시지에 남기지 않는다.
 
-export const DEFAULT_OPENAI_MODEL = "gpt-4.1-mini";
+export const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
 const OPENAI_CHAT_COMPLETIONS_URL = "https://api.openai.com/v1/chat/completions";
 
 export function getOpenAiModel(): string {
   return process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
 }
 
-/** OpenAI 추론 계열(o1/o3/o4/gpt-5)은 임의 temperature 값을 거절하므로 생략한다. */
+/** OpenAI 추론 계열(o1/o3/o4/gpt-5/gpt-6)인지 판별한다. */
+export function isReasoningModel(model: string): boolean {
+  return /^(o\d|gpt-5|gpt-6)/i.test(model.trim());
+}
+
+/** OpenAI 추론 계열은 임의 temperature 값을 거절할 수 있으므로 생략한다. */
 export function supportsCustomTemperature(model: string): boolean {
-  return !/^(o\d|gpt-5)/i.test(model.trim());
+  return !isReasoningModel(model);
+}
+
+/**
+ * Chat Completions에서 `reasoning_effort: "none"`을 지원하는 모델(Luna·Sol 등)은
+ * 기본값(medium) 대신 "none"으로 호출해 응답 속도와 토큰 비용을 줄인다.
+ */
+export function defaultReasoningEffort(model: string): string | undefined {
+  const configured = process.env.OPENAI_REASONING_EFFORT?.trim().toLowerCase();
+  if (configured) return configured;
+  if (/^(gpt-6-luna|gpt-6-sol|gpt-6\.1-terra|gpt-5\.6-)/i.test(model.trim())) {
+    return "none";
+  }
+  return undefined;
 }
 
 /**
@@ -110,20 +128,29 @@ async function requestChatCompletion(
   return content;
 }
 
-export async function callOpenAiText(options: BaseCallOptions): Promise<string> {
+function buildBaseBody(options: BaseCallOptions): Record<string, unknown> {
   const model = options.model?.trim() || getOpenAiModel();
+  const instructionRole = isReasoningModel(model) ? "developer" : "system";
   const body: Record<string, unknown> = {
     model,
     max_completion_tokens: options.maxCompletionTokens,
     messages: [
-      { role: "system", content: options.system },
+      { role: instructionRole, content: options.system },
       { role: "user", content: options.prompt },
     ],
   };
+  const effort = defaultReasoningEffort(model);
+  if (effort) {
+    body.reasoning_effort = effort;
+  }
   if (typeof options.temperature === "number" && supportsCustomTemperature(model)) {
     body.temperature = options.temperature;
   }
-  return requestChatCompletion(body, options);
+  return body;
+}
+
+export async function callOpenAiText(options: BaseCallOptions): Promise<string> {
+  return requestChatCompletion(buildBaseBody(options), options);
 }
 
 export interface StructuredCallOptions extends BaseCallOptions {
@@ -132,26 +159,15 @@ export interface StructuredCallOptions extends BaseCallOptions {
 }
 
 export async function callOpenAiStructured(options: StructuredCallOptions): Promise<unknown> {
-  const model = options.model?.trim() || getOpenAiModel();
-  const body: Record<string, unknown> = {
-    model,
-    max_completion_tokens: options.maxCompletionTokens,
-    response_format: {
-      type: "json_schema",
-      json_schema: {
-        name: options.schemaName,
-        strict: true,
-        schema: toStrictOpenAiSchema(options.jsonSchema),
-      },
+  const body = buildBaseBody(options);
+  body.response_format = {
+    type: "json_schema",
+    json_schema: {
+      name: options.schemaName,
+      strict: true,
+      schema: toStrictOpenAiSchema(options.jsonSchema),
     },
-    messages: [
-      { role: "system", content: options.system },
-      { role: "user", content: options.prompt },
-    ],
   };
-  if (typeof options.temperature === "number" && supportsCustomTemperature(model)) {
-    body.temperature = options.temperature;
-  }
   const raw = await requestChatCompletion(body, options);
   return JSON.parse(raw) as unknown;
 }
