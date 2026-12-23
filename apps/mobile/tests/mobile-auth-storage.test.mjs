@@ -256,6 +256,36 @@ test("갱신 도중 로그아웃하면 늦게 도착한 새 토큰을 저장하�
   assert.deepEqual(revokedTokens, ["ref_late"]);
 });
 
+test("비밀번호를 바꾸면 새 토큰으로 이어 쓰고, 지금 비밀번호가 틀리면 토큰을 그대로 둬요", async () => {
+  const backing = new Map([
+    [ACCESS_TOKEN_KEY, "old-access"],
+    [REFRESH_TOKEN_KEY, "old-refresh"],
+  ]);
+  const requests = [];
+  const api = createMobileApi({
+    baseUrl: "https://api.planny.test",
+    tokenStore: createSecureTokenStore(createMemorySecureBackend(backing)),
+    fetchImpl: async (url, init) => {
+      requests.push(`${init.method} ${new URL(url).pathname}`);
+      const { currentPassword } = JSON.parse(String(init.body));
+      return currentPassword === "old password"
+        ? jsonRes({ accessToken: "new-access", refreshToken: "new-refresh" })
+        : jsonRes({ errors: [{ field: "currentPassword", message: "지금 비밀번호가 맞지 않습니다." }] }, 400);
+    },
+  });
+
+  const wrong = await api.changePassword({ currentPassword: "wrong", newPassword: "new password" });
+  assert.deepEqual(wrong, { ok: false, reason: "http", status: 400, message: "지금 비밀번호가 맞지 않습니다." });
+  assert.equal(backing.get(REFRESH_TOKEN_KEY), "old-refresh");
+
+  const changed = await api.changePassword({ currentPassword: "old password", newPassword: "new password" });
+  assert.deepEqual(changed, { ok: true, data: undefined });
+  assert.equal(backing.get(ACCESS_TOKEN_KEY), "new-access");
+  assert.equal(backing.get(REFRESH_TOKEN_KEY), "new-refresh");
+  // 틀렸을 때 토큰을 새로 받으러 가지 않는다
+  assert.deepEqual(requests, ["PUT /api/v1/me/password", "PUT /api/v1/me/password"]);
+});
+
 test("로그아웃과 계정 탈퇴 시 SecureStore 토큰을 지우고, 인증 전체 흐름에서 토큰·비밀번호가 로그에 남지 않아요", async () => {
   const SECRET_PASS = "super-secret-pass-9876";
   const SECRET_ACC = "eyJhbGciOiJFUzI1NiJ9.secret_access_payload";

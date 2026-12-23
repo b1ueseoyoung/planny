@@ -108,6 +108,7 @@ export async function mount(options: {
     "POST /api/auth/signup": { body: { authenticated: true, user: USER } },
     "POST /api/auth/logout": { status: 204 },
     "DELETE /api/me": { status: 204 },
+    "PUT /api/me/password": { status: 204 },
     ...options.routes,
   };
   define("fetch", async (input: string, init: RequestInit = {}) => {

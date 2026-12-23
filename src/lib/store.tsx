@@ -164,6 +164,7 @@ export interface AuthState {
   signup: (email: string, password: string, userName: string | undefined, uploadLocal: boolean) => Promise<AuthActionResult>;
   logout: () => Promise<AuthActionResult>;
   deleteAccount: () => Promise<AuthActionResult>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<AuthActionResult>;
   uploadLocalDataToServer: () => Promise<AuthActionResult>;
   pullFromServer: () => Promise<AuthActionResult>;
   retrySync: () => Promise<AuthActionResult>;
@@ -1027,6 +1028,23 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     return { ok: true };
   }, [api, endSession]);
 
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string): Promise<AuthActionResult> => {
+      const result = await api.changePassword({ currentPassword, newPassword });
+      if (result.ok) return { ok: true };
+      return {
+        ok: false,
+        error: failureMessage(
+          result,
+          "비밀번호를 바꾸지 못했어요.",
+          // 요청은 닿았는데 응답만 놓쳤을 수도 있다
+          "서버의 응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요. 이미 바뀌었다면 새 비밀번호로 로그인하면 돼요.",
+        ),
+      };
+    },
+    [api],
+  );
+
   const syncProfile = useCallback(
     (patch: ProfilePatch) => {
       if (!authRef.current) return;
@@ -1521,6 +1539,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       signup,
       logout,
       deleteAccount,
+      changePassword,
       uploadLocalDataToServer,
       pullFromServer,
       retrySync,
@@ -1536,6 +1555,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       signup,
       logout,
       deleteAccount,
+      changePassword,
       uploadLocalDataToServer,
       pullFromServer,
       retrySync,

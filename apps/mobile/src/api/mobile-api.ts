@@ -263,6 +263,26 @@ export function createMobileApi(options: MobileApiOptions): PlannyApi {
       return { ok: true, data: undefined };
     },
 
+    async changePassword(input): Promise<ApiResult> {
+      const result = await authedSend<unknown>("/api/v1/me/password", jsonInit("PUT", input), readJson);
+      if (!result.ok) return result;
+      if (!isAuthTokenResponse(result.data)) return { ok: false, reason: "bad-body" };
+      const { accessToken, refreshToken } = result.data;
+      // 예전 토큰은 모두 폐기됐다. 진행 중이던 갱신이 예전 토큰으로 새 토큰을 덮어쓰지 못하게 한다
+      refresher?.invalidate();
+      try {
+        await tokenStore.save({ accessToken, refreshToken });
+      } catch {
+        return {
+          ok: false,
+          reason: "http",
+          status: 500,
+          message: "비밀번호는 바뀌었지만 이 기기에 로그인 정보를 저장하지 못했어요. 새 비밀번호로 다시 로그인해 주세요.",
+        };
+      }
+      return { ok: true, data: undefined };
+    },
+
     updateProfile: (patch) => authedSend("/api/v1/me", jsonInit("PATCH", patch), readJson<AuthUser>),
     getAppData: () => authedSend("/api/v1/app-data", { method: "GET" }, readJson<AppData>),
     replaceAppData: (data) => authedSend("/api/v1/app-data", jsonInit("PUT", data), readJson<AppData>),

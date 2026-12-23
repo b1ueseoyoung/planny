@@ -64,6 +64,8 @@ export interface PlannyApi {
   signup(input: { email: string; password: string; userName: string | null }): Promise<ApiResult<AuthUser | null>>;
   logout(): Promise<ApiResult>;
   deleteAccount(): Promise<ApiResult>;
+  /** 성공하면 다른 기기의 로그인은 모두 끝나고, 이 기기의 로그인은 이어진다 */
+  changePassword(input: { currentPassword: string; newPassword: string }): Promise<ApiResult>;
   updateProfile(patch: { userName?: string; budget?: number }): Promise<ApiResult<AuthUser>>;
   getAppData(): Promise<ApiResult<AppData>>;
   /** 서버의 전체 데이터를 바꾸고, 서버 id가 붙은 결과를 돌려준다 */
