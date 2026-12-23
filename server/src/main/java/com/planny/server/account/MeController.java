@@ -2,6 +2,7 @@ package com.planny.server.account;
 
 import com.planny.server.shared.CurrentUser;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -21,8 +22,18 @@ class MeController {
 
     private final MeService meService;
 
-    MeController(MeService meService) {
+    private final AuthService authService;
+
+    private final AuthIpRateLimiter ipRateLimiter;
+
+    private final ClientAddressResolver clientAddresses;
+
+    MeController(MeService meService, AuthService authService, AuthIpRateLimiter ipRateLimiter,
+            ClientAddressResolver clientAddresses) {
         this.meService = meService;
+        this.authService = authService;
+        this.ipRateLimiter = ipRateLimiter;
+        this.clientAddresses = clientAddresses;
     }
 
     @GetMapping
@@ -34,6 +45,19 @@ class MeController {
     @PatchMapping
     MeResponse update(@CurrentUser UUID userId, @Valid @RequestBody UpdateMeRequest request) {
         return meService.update(userId, request);
+    }
+
+    /**
+     * 비밀번호를 바꾼다. 다른 기기의 로그인은 모두 끝나고, 이 기기는 응답으로 받은 새 토큰을 쓴다.
+     * 다른 기기가 이미 받은 액세스 토큰은 만료될 때까지 쓸 수 있다.
+     */
+    @PutMapping("/password")
+    TokenResponse changePassword(@CurrentUser UUID userId, @Valid @RequestBody ChangePasswordRequest request,
+            HttpServletRequest httpRequest) {
+        String clientAddress = clientAddresses.resolve(httpRequest);
+        // 비밀번호를 확인하는 요청이라 로그인과 같은 주소별 한도를 쓴다
+        ipRateLimiter.checkLogin(clientAddress);
+        return authService.changePassword(userId, request, clientAddress);
     }
 
     /** 고정 지출·달별 맞춤 예산·월별 절약 목표·제외 카테고리를 불러온다. */

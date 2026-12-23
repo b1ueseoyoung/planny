@@ -18,6 +18,7 @@ import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.password.CompromisedPasswordChecker;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionOperations;
 
 /** 비밀번호가 틀린 게 아닌 이유로 로그인이 끝나면 시도 횟수를 쓰지 않는지 본다 */
 class AuthServiceLoginTests {
@@ -40,7 +41,7 @@ class AuthServiceLoginTests {
         // AuthService 생성자가 더미 해시를 만들므로 encode를 먼저 정해 둔다
         when(encoder.encode(anyString())).thenReturn("dummy-hash");
         service = new AuthService(users, encoder, mock(CompromisedPasswordChecker.class), mock(TokenService.class), limiter,
-                mock(SecurityEventRecorder.class));
+                mock(SecurityEventRecorder.class), TransactionOperations.withoutTransaction());
     }
 
     @Test
