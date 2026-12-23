@@ -81,6 +81,8 @@ PR에서는 GitHub Actions(서버 CI)가 같은 빌드를 돌립니다.
 - 로그인 시도는 비밀번호를 확인하기 전에 먼저 세므로, 동시에 여러 요청을 보내도 5번을 넘겨 비밀번호를 시험할 수 없습니다. 같은 이메일로 확인 중인 시도가 있어 한도를 넘게 되면 그 요청도 429(`Retry-After: 1`)로 답합니다. 비밀번호가 틀린 게 아닌 이유(503, DB 오류 등)로 끝난 시도는 세지 않습니다.
 - **주소(IP)별 로그인·가입 제한**: 직접 붙는 모바일 앱도 보호하기 위해 서버에서 주소별로 로그인(기본 15분당 30회)과 가입(기본 1시간당 10회) 횟수를 제한하고, 한도를 넘으면 429(`TOO_MANY_REQUESTS`)와 `Retry-After`로 답합니다. IPv6는 `/64` 단위로 묶습니다.
   - Next.js BFF를 거친 요청이 BFF 서버 주소 하나로 묶이지 않도록 두 가지 경로를 지원합니다: ① `PLANNY_AUTH_RATE_LIMIT_BFF_SECRET`(공유 비밀키)을 Spring과 Next 양쪽에 설정하면 Next가 보낸 `X-Planny-Client-Ip`를 상수 시간 비교 후 신뢰합니다. ② `planny.auth.rate-limit.trusted-proxies`에 프록시 IP/CIDR을 넣으면 해당 프록시에서 온 `X-Forwarded-For`를 해석합니다. 그 외 직접 요청의 포워딩 헤더는 무시합니다.
+- 가입할 때 다른 서비스에서 유출된 적이 있는 비밀번호는 받지 않습니다(400 `VALIDATION_FAILED`). [Have I Been Pwned](https://haveibeenpwned.com/API/v3#PwnedPasswords)에 SHA-1 해시의 앞 5자리만 보내고 나머지는 서버에서 비교합니다.
+  - 연결은 1초, 응답은 2초까지만 기다립니다. 서비스가 답하지 않으면 검사를 건너뛰고 가입을 받으며, 경고 로그를 남깁니다. 로그에는 해시 앞자리도 남기지 않습니다.
 - 비밀번호 해시는 동시에 계산하는 수를 제한합니다. 차례를 5초(`planny.auth.hash-wait-timeout`) 넘게 기다리면 503과 `Retry-After`로 답합니다.
 
 ### 보안 기록
