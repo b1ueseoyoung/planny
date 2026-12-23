@@ -5,7 +5,7 @@ import type { Category, EventType, ISODate } from "../types";
 export type Payer = "me" | "split" | "others" | "unknown";
 
 /**
- * 일정 문장을 "이해"한 결과. AI(gemini.ts, claude.ts)나 규칙(rules.ts)이 만든다.
+ * 일정 문장을 "이해"한 결과. AI(openai.ts, gemini.ts, claude.ts)나 규칙(rules.ts)이 만든다.
  * items의 estimate는 대략적인 추정이고, 최종 금액은 estimate.ts가 내 기록을 보고 정한다.
  */
 export interface UnderstoodEvent {
@@ -32,4 +32,4 @@ export interface UnderstoodEvent {
   savingTips: { label: string; amount: number }[];
 }
 
-export type Understander = "gemini" | "claude" | "rules";
+export type Understander = "openai" | "gemini" | "claude" | "rules";
