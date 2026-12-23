@@ -343,11 +343,10 @@ test("가져오기, 전체 바꾸기, 새로 시작은 전체 데이터를 올�
     { key: "PUT /api/app-data", body: { userName: "기기", budget: 500_000, transactions: [], events: [] } },
     { key: "PUT /api/me/preferences", body: NO_PREFS },
   ]);
-  await app.run((s) => s.completeOnboarding({ mode: "fresh", userName: " 나나 ", budget: 10.4, transactions: [newTx] }));
-  const body = app.take()[0].body as typeof serverData;
-  assert.equal(body.userName, "나나");
-  assert.equal(body.budget, 10);
-  assert.equal(body.transactions.length, 1);
+  await app.run((s) => s.resetToMock());
+  const mockCalls = app.take();
+  assert.deepEqual(keys(mockCalls), ["PUT /api/app-data", "PUT /api/me/preferences"]);
+  assert.ok((mockCalls[0].body as typeof serverData).transactions.length > 0);
   await app.unmount();
 });
 
@@ -480,3 +479,121 @@ test("브라우저 기능 없이 만든 구현을 끼워도 저장, 통신, 확�
   assert.equal(asked.length, 1);
   await app.unmount();
 });
+
+// ── 온보딩 데이터 보호 & 하루 생활비 시작값 ──
+
+test("온보딩을 다시 열어도 닫기·기준 업데이트는 기존 지출과 일정을 지우지 않아요", async () => {
+  const app = await mount({ stored: { data: localData, onboarded: 1 } });
+  await app.run((s) => s.reopenOnboarding());
+  assert.equal(app.store.onboarded, false);
+  assert.equal(app.store.onboardingReopened, true);
+
+  // 닫기를 누르면 아무것도 바꾸지 않고 닫힌다
+  await app.run((s) => s.dismissOnboarding());
+  assert.equal(app.store.onboarded, true);
+  assert.equal(app.store.onboardingReopened, false);
+  assert.deepEqual(app.store.data, localData);
+
+  // 다시 열어서 mode: "update"로 예산·시작값만 바꿔도 기존 거래는 그대로 남는다
+  await app.run((s) => s.reopenOnboarding());
+  await app.run((s) =>
+    s.completeOnboarding({
+      mode: "update",
+      userName: "서영",
+      budget: 1_500_000,
+      dailyBaseline: { meal: 13_000, transport: 4_000 },
+    }),
+  );
+  assert.equal(app.store.onboarded, true);
+  assert.equal(app.store.onboardingReopened, false);
+  assert.equal(app.store.data.userName, "서영");
+  assert.equal(app.store.data.budget, 1_500_000);
+  assert.deepEqual(app.store.data.transactions, localData.transactions);
+  assert.deepEqual(app.store.dailyBaseline, { meal: 13_000, transport: 4_000 });
+  assert.deepEqual(app.read("baseline"), { meal: 13_000, transport: 4_000 });
+  await app.unmount();
+});
+
+test("로그인 상태에서 fresh 온보딩을 호출해도 서버와 기존 기록을 빈 데이터로 덮어쓰지 않아요", async () => {
+  const app = await mountLoggedIn();
+  app.take();
+
+  await app.run((s) => s.reopenOnboarding());
+  await app.run(
+    (s) =>
+      s.completeOnboarding({
+        mode: "fresh",
+        userName: "새이름",
+        budget: 1_400_000,
+        dailyBaseline: { meal: 13_000, cafe: 4_500 },
+      }),
+    450,
+  );
+
+  // 기존 서버 거래·일정은 그대로 유지되고, PUT /api/app-data(전체 덮어쓰기)는 절대 호출되지 않는다
+  assert.deepEqual(app.store.data.transactions, serverData.transactions);
+  assert.deepEqual(app.store.data.events, serverData.events);
+  assert.equal(app.store.data.userName, "새이름");
+  assert.equal(app.store.data.budget, 1_400_000);
+  assert.deepEqual(app.store.dailyBaseline, { meal: 13_000, cafe: 4_500 });
+
+  const sentKeys = keys(app.calls);
+  assert.equal(sentKeys.includes("PUT /api/app-data"), false);
+  assert.equal(sentKeys.includes("PATCH /api/me"), true);
+  assert.equal(sentKeys.includes("PUT /api/me/preferences"), true);
+  const prefCall = app.calls.find((c) => c.key === "PUT /api/me/preferences");
+  assert.deepEqual((prefCall?.body as { dailyBaseline?: unknown })?.dailyBaseline, {
+    meal: 13_000,
+    cafe: 4_500,
+  });
+  await app.unmount();
+});
+
+test("비로그인 첫 방문에서 fresh 온보딩을 마치면 dailyBaseline과 첫 약속이 함께 저장돼요", async () => {
+  const app = await mount();
+  await app.run((s) =>
+    s.completeOnboarding({
+      mode: "fresh",
+      userName: "서영",
+      budget: 1_200_000,
+      dailyBaseline: { meal: 13_000, transport: 4_000 },
+      firstEvent: { prediction, source: "mock" },
+    }),
+  );
+  assert.equal(app.store.onboarded, true);
+  assert.equal(app.store.data.transactions.length, 0);
+  assert.equal(app.store.data.events.length, 1);
+  assert.equal(app.store.data.events[0].title, prediction.title);
+  assert.deepEqual(app.store.dailyBaseline, { meal: 13_000, transport: 4_000 });
+  assert.deepEqual(app.read("baseline"), { meal: 13_000, transport: 4_000 });
+  await app.unmount();
+});
+
+test("로그인 시 서버 preferences의 dailyBaseline을 불러오고 변경하면 서버에 동기화해요", async () => {
+  const prefs = {
+    fixedExpenses: [],
+    monthlyBudgets: {},
+    savedGoals: {},
+    excludedCategories: [],
+    dailyBaseline: { meal: 13_000, delivery: 5_500 },
+  };
+  const app = await mount({
+    stored: { data: localData },
+    routes: {
+      "GET /api/auth/session": { body: { serverConfigured: true, authenticated: true, user: USER } },
+      "GET /api/me/preferences": { body: prefs },
+    },
+  });
+  assert.deepEqual(app.store.dailyBaseline, { meal: 13_000, delivery: 5_500 });
+  app.take();
+
+  await app.run((s) => s.setDailyBaseline({ meal: 21_000, transport: 10_000 }), 450);
+  assert.deepEqual(app.store.dailyBaseline, { meal: 21_000, transport: 10_000 });
+  const prefCall = app.calls.find((c) => c.key === "PUT /api/me/preferences");
+  assert.deepEqual((prefCall?.body as { dailyBaseline?: unknown })?.dailyBaseline, {
+    meal: 21_000,
+    transport: 10_000,
+  });
+  await app.unmount();
+});
+

@@ -212,4 +212,21 @@ test("같은 계정의 데이터·고정지출·목표로 계산한 웹과 앱�
     const c = eventCost(data, ev);
     assert.ok(c.amount >= 0);
   }
+
+  // 하루 생활비 시작값(dailyBaseline)을 넘겨도 웹과 모바일의 월말 예측·주간 합계가 1원까지 일치한다
+  const dailyBaseline = { meal: 13_000, cafe: 4_500, delivery: 5_500, transport: 4_000 };
+  const newUserData = {
+    userName: "서영",
+    budget: 1_200_000,
+    events: [],
+    transactions: [{ id: "tx_1", date: "2026-12-01", merchant: "마트", amount: 50_000, category: "shopping" }],
+  };
+  const webNew = computeMonthForecast(newUserData, "2026-12", "2026-12-01", { dailyBaseline });
+  const mobileNew = computeMonthForecast(structuredClone(newUserData), "2026-12", "2026-12-01", { dailyBaseline });
+  assert.deepEqual(webNew, mobileNew);
+  assert.ok(webNew.projectedBalance > 250_000);
+  assert.deepEqual(
+    weekSummary(newUserData, "2026-12-01", [], {}, dailyBaseline),
+    weekSummary(structuredClone(newUserData), "2026-12-01", [], {}, dailyBaseline),
+  );
 });
