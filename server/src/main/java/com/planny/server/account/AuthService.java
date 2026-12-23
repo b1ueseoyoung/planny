@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.password.CompromisedPasswordChecker;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -20,6 +21,8 @@ class AuthService {
 
     private final PasswordEncoder passwordEncoder;
 
+    private final CompromisedPasswordChecker leakedPasswords;
+
     private final TokenService tokens;
 
     private final LoginAttemptLimiter loginAttempts;
@@ -29,10 +32,11 @@ class AuthService {
     /** 없는 이메일로 로그인해도 비밀번호를 확인하는 시간이 같도록 쓰는 해시 */
     private final String dummyPasswordHash;
 
-    AuthService(UserRepository users, PasswordEncoder passwordEncoder, TokenService tokens,
-            LoginAttemptLimiter loginAttempts, SecurityEventRecorder securityEvents) {
+    AuthService(UserRepository users, PasswordEncoder passwordEncoder, CompromisedPasswordChecker leakedPasswords,
+            TokenService tokens, LoginAttemptLimiter loginAttempts, SecurityEventRecorder securityEvents) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
+        this.leakedPasswords = leakedPasswords;
         this.tokens = tokens;
         this.loginAttempts = loginAttempts;
         this.securityEvents = securityEvents;
@@ -44,6 +48,7 @@ class AuthService {
         if (users.existsByEmail(email)) {
             throw emailTaken();
         }
+        requireNotLeaked("password", request.password());
         User user = new User(email, encode(request.password()), User.userNameOrDefault(request.userName()),
                 User.DEFAULT_BUDGET);
         try {
@@ -103,6 +108,12 @@ class AuthService {
 
     static String normalizeEmail(String email) {
         return email.strip().toLowerCase(Locale.ROOT);
+    }
+
+    private void requireNotLeaked(String field, String rawPassword) {
+        if (leakedPasswords.check(rawPassword).isCompromised()) {
+            throw ApiException.invalidField(field, "다른 서비스에서 유출된 적이 있는 비밀번호입니다. 다른 비밀번호를 정해 주세요.");
+        }
     }
 
     private String encode(String rawPassword) {

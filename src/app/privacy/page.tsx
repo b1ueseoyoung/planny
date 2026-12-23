@@ -120,6 +120,10 @@ export default function PrivacyPage() {
             <li>모든 외부 통신은 HTTPS(TLS) 암호화를 사용합니다.</li>
             <li>비밀번호는 평문으로 보관하지 않으며 안전한 해시 알고리즘으로 저장합니다.</li>
             <li>
+              가입할 때 정한 비밀번호가 다른 서비스에서 유출된 적이 있는지 외부 서비스(Have I Been Pwned)로
+              확인합니다. 비밀번호와 이메일은 보내지 않고, 비밀번호를 해시로 바꾼 값의 앞 5자리만 보냅니다.
+            </li>
+            <li>
               웹 인증 토큰은 브라우저 스크립트에서 접근할 수 없는 httpOnly 쿠키에, 모바일 인증 토큰은 기기 보안
               저장소(iOS Keychain / Android Keystore)에 분리 보관합니다.
             </li>
