@@ -1,3 +1,4 @@
+import { dailyBaselineTotal, hasDailyBaseline } from "@planny/core/daily-baseline";
 import { formatWon } from "@planny/core/format";
 import { useAppData } from "@planny/store";
 import { Link, useRouter } from "expo-router";
@@ -21,6 +22,7 @@ const BUDGET_PRESETS = [800_000, 1_200_000, 1_500_000, 2_000_000] as const;
 export default function SettingsScreen() {
   const {
     data,
+    dailyBaseline,
     auth,
     setUserName,
     setBudget,
@@ -326,10 +328,15 @@ export default function SettingsScreen() {
         )}
       </View>
 
-      {/* 데이터 및 처음 안내 */}
+      {/* 데이터 및 생활비 기준 */}
       <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
         <AppText weight="semibold" size={16}>
           데이터 관리
+        </AppText>
+        <AppText size={13} tone="muted">
+          {hasDailyBaseline(dailyBaseline)
+            ? `하루 생활비 기준: 약 ${formatWon(dailyBaselineTotal(dailyBaseline))}/일 (기존 기록을 지우지 않고 바꿀 수 있어요)`
+            : "하루 생활비 기준이 아직 없어요. 설정하면 첫 주 예측이 안정돼요."}
         </AppText>
         <View style={styles.dataButtons}>
           <Pressable
@@ -340,7 +347,7 @@ export default function SettingsScreen() {
             style={[styles.outlineButton, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
           >
             <AppText weight="medium" size={14}>
-              처음 안내 다시 보기
+              예산 · 생활비 기준 다시 설정
             </AppText>
           </Pressable>
           <View style={styles.actionRow}>
