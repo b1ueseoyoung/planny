@@ -35,7 +35,7 @@ export interface CheckResult {
 export interface CaseResult {
   id: string;
   group: EvaluationCase["group"];
-  provider: "rules" | "gemini";
+  provider: "rules" | "gemini" | "openai";
   status: "completed" | "error" | "skipped";
   durationMs: number;
   passed: boolean;

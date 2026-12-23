@@ -66,11 +66,13 @@ test("무료 입장에는 양수 티켓 비용을 넣지 않는다", () => {
   assert.equal(score(20000), false);
 });
 
-test("외부 호출은 명시적으로 고르고, 기본 Gemini 평가는 3문장으로 제한한다", () => {
+test("외부 호출은 명시적으로 고르고, 기본 외부 AI 평가는 3문장으로 제한한다", () => {
   assert.equal(parseArgs([]).provider, "rules");
   assert.equal(parseArgs([]).examples.length, 28);
   assert.equal(parseArgs(["--provider", "both"]).examples.length, 3);
   assert.equal(parseArgs(["--provider", "gemini", "--limit", "28"]).examples.length, 28);
+  assert.equal(parseArgs(["--provider", "openai"]).examples.length, 3);
+  assert.equal(parseArgs(["--provider", "openai", "--limit", "28"]).examples.length, 28);
   assert.deepEqual(parseArgs(["--ids", "cost-flight,date-default"]).examples.map((c) => c.id), ["cost-flight", "date-default"]);
   for (const args of [["--limit", "0"], ["--limit", "1.5"], ["--ids", "unknown"], ["--ids", "cost-flight,cost-flight"], ["--provider", "other"], ["--limit"]]) assert.throws(() => parseArgs(args));
 });
