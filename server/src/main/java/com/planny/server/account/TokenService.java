@@ -43,6 +43,11 @@ class TokenService {
         return tokens(refreshTokens.startFamily(userId));
     }
 
+    /** 비밀번호를 바꾼 직후. 다른 기기의 로그인은 모두 끝난다 */
+    TokenResponse restartSession(UUID userId) {
+        return tokens(refreshTokens.endAllAndStartFamily(userId));
+    }
+
     /** 리프레시 토큰을 쓸 수 없으면 비어 있다 */
     Optional<TokenResponse> refresh(String rawRefreshToken, String clientAddress) {
         return switch (refreshTokens.rotate(rawRefreshToken)) {
