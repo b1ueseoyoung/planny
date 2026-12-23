@@ -37,6 +37,14 @@ function RootNavigator() {
           }}
         />
         <Stack.Screen
+          name="password"
+          options={{
+            title: "",
+            headerBackTitle: "닫기",
+            presentation: "modal",
+          }}
+        />
+        <Stack.Screen
           name="events/[id]"
           options={{
             title: "",

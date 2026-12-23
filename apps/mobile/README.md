@@ -15,6 +15,7 @@ Expo SDK 58 + Expo Router 기반 iOS · Android 앱입니다. 웹(`src/`)과 별
 | (일정 상세) | 이 일정에 들 돈과 쓴 돈을 물건으로 보고, 지출을 넣거나 빼고, 일정을 고쳐요 | `app/events/[id].tsx` |
 | (쓴 돈 적기) | 쓴 돈을 적고 고치고 지워요. 고른 종류와 가게 이름에 맞는 물건이 상자에 들어가요 | `src/components/ExpenseEditorModal.tsx` |
 | (로그인) | 로그인하거나 계정을 만들어요. 이 휴대폰의 기록과 계정의 기록 중 무엇을 남길지 미리 골라요 | `app/auth.tsx` |
+| (비밀번호 바꾸기) | 설정에서 열어요. 바꾸면 다른 기기는 로그아웃되고 이 휴대폰은 그대로 써요 | `app/password.tsx` |
 
 ![달력 탭, 하루 보기, 일정 상세, 지난 일정(밝은 테마)](../../docs/images/app-calendar-event.jpg)
 
@@ -25,6 +26,8 @@ Expo SDK 58 + Expo Router 기반 iOS · Android 앱입니다. 웹(`src/`)과 별
 ![로그인: 로그인, 계정 만들기, 비밀번호가 틀렸을 때](../../docs/images/app-login.jpg)
 
 ![설정: 예산과 계정, 기록 관리, 계정에 저장하지 못했을 때](../../docs/images/app-settings.jpg)
+
+![비밀번호 바꾸기: 설정의 계정 항목, 지금 비밀번호가 틀렸을 때, 바꾼 뒤(밝은 테마)](../../docs/images/app-password.jpg)
 
 ### 이번 달 상자는 이렇게 쌓여요
 

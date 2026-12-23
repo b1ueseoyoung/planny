@@ -283,6 +283,12 @@ export default function SettingsScreen() {
             )}
 
             <Row
+              title="비밀번호 바꾸기"
+              detail="바꾸면 다른 기기에서는 로그아웃돼요"
+              disabled={busyAction !== null}
+              onPress={() => router.push("/password")}
+            />
+            <Row
               title={busyAction === "logout" ? "로그아웃하고 있어요" : "로그아웃"}
               detail="이 휴대폰의 기록은 지워지고 계정에는 남아요"
               disabled={busyAction !== null}
