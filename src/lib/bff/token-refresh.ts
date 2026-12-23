@@ -41,7 +41,7 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-function isTokenPair(value: unknown): value is TokenPair {
+export function isTokenPair(value: unknown): value is TokenPair {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
   return (
