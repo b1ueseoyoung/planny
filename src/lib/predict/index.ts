@@ -66,8 +66,10 @@ function isBusy(error: unknown): boolean {
 }
 
 export interface AiOptions {
-  /** 실제로 AI를 부르기 직전에 한 번 묻는다. false면 AI 없이 규칙 결과를 돌려준다(요청 제한용). */
+  /** 실제로 AI를 부르기 직전에 한 번 묻는다. false면 AI 없이 규칙 결과를 돌려준다(요청 제한·비로그인 차단용). */
   allowAi?: () => boolean;
+  /** allowAi가 거절했을 때 표시할 안내 문구 (미지정 시 기본 한도 초과 문구 사용) */
+  deniedNotice?: string;
 }
 
 export async function predictEvent(req: PredictRequest, options: AiOptions = {}): Promise<PredictResponse> {
@@ -86,7 +88,7 @@ export async function predictEvent(req: PredictRequest, options: AiOptions = {})
     return {
       prediction: estimateCosts(understandByRules(req), req.history, "rules"),
       source: "mock",
-      notice: "AI 사용 한도를 넘어 규칙 기반으로 예측했어요. 잠시 뒤 다시 해 보세요",
+      notice: options.deniedNotice ?? "AI 사용 한도를 넘어 규칙 기반으로 예측했어요. 잠시 뒤 다시 해 보세요",
     };
   }
 

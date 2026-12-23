@@ -12,6 +12,7 @@ import { matchEventForExpense, parseExpenseText, type ParsedExpenseItem } from "
 import { getPredictStatus } from "@/lib/predict";
 import { isISODate } from "@/lib/predict/schema";
 import { aiAllowanceFor } from "@/lib/api/rate-limit";
+import { verifyAiRequestAuth } from "@/lib/api/verify-access-token";
 import { logAiFailure } from "@/lib/api/log-ai-error";
 
 const MAX_BODY_BYTES = 32 * 1024;
@@ -135,7 +136,9 @@ export async function POST(request: Request) {
     });
   }
 
-  const aiResult = await parseWithAi(text, defaultDate, aiAllowanceFor(request));
+  const auth = await verifyAiRequestAuth(request);
+  const allowAi = auth.status === "unauthenticated" ? () => false : aiAllowanceFor(request);
+  const aiResult = await parseWithAi(text, defaultDate, allowAi);
   if (aiResult && aiResult.items.length > 0) {
     const items: ParsedExpenseItem[] = aiResult.items
       .filter((item) => item.merchant.trim() && Number.isFinite(item.amount) && item.amount > 0)

@@ -71,7 +71,7 @@ function buildInsightsPrompt(req: InsightsAiRequest): string {
 
 export async function generateAiInsightsSummary(
   req: InsightsAiRequest,
-  options: { allowAi?: () => boolean } = {},
+  options: { allowAi?: () => boolean; deniedNotice?: string } = {},
 ): Promise<InsightsAiResponse> {
   const { activeProvider } = getPredictStatus();
   if (activeProvider === "rules") {
@@ -87,7 +87,7 @@ export async function generateAiInsightsSummary(
     return {
       summary: req.fallbackNarrative,
       source: "rules",
-      notice: "AI 사용 한도를 넘어 규칙 요약을 보여드려요",
+      notice: options.deniedNotice ?? "AI 사용 한도를 넘어 규칙 요약을 보여드려요",
     };
   }
 

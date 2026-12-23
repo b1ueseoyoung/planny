@@ -60,7 +60,7 @@ export async function respondToChat(req: ChatRequest, options: AiOptions = {}): 
       reply: computed.reply,
       intent: computed.intent,
       source: "rules",
-      notice: "AI 사용 한도를 넘어 규칙 분석으로 답했어요. 계산 결과는 동일하게 정확해요",
+      notice: options.deniedNotice ?? "AI 사용 한도를 넘어 규칙 분석으로 답했어요. 계산 결과는 동일하게 정확해요",
       links: computed.links,
       followUps: computed.followUps,
     };
