@@ -59,6 +59,7 @@ test("제때 온 응답은 상태와 본문을 그대로 돌려줘요", async ()
 test("기록 전체와 AI 요청은 더 오래 기다리고, 토큰 갱신은 서버의 재시도 유예 시간(30초) 안에 끝내요", () => {
   assert.equal(requestTimeoutMs("https://api.planny.test/api/v1/app-data"), LONG_REQUEST_TIMEOUT_MS);
   assert.equal(requestTimeoutMs("https://planny.test/api/predict"), LONG_REQUEST_TIMEOUT_MS);
+  assert.equal(requestTimeoutMs("https://planny.test/api/parse-expense"), LONG_REQUEST_TIMEOUT_MS);
   assert.equal(requestTimeoutMs("https://api.planny.test/api/v1/me"), REQUEST_TIMEOUT_MS);
   assert.ok(requestTimeoutMs("https://api.planny.test/api/v1/auth/refresh") < 30_000);
 });
