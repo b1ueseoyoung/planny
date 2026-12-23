@@ -52,6 +52,17 @@ class RefreshTokenService {
         return issue(userId, UuidV7.generate(), now).toIssued();
     }
 
+    /** 이 사용자의 로그인을 모든 기기에서 끝내고, 요청한 기기에만 새 계열을 시작한다. */
+    @Transactional
+    IssuedRefreshToken endAllAndStartFamily(UUID userId) {
+        Instant now = clock.instant();
+        tokens.revokeAll(userId, now);
+        // 다른 기기가 마침 토큰을 바꾸는 중이었다면 위 문장은 그 일이 끝나기를 기다리지만,
+        // 기다리는 사이에 생긴 새 토큰은 보지 못한다. 한 번 더 폐기해서 그 토큰까지 막는다.
+        tokens.revokeAll(userId, now);
+        return issue(userId, UuidV7.generate(), now).toIssued();
+    }
+
     /** 쓸 수 있는 토큰이면 새 토큰으로 바꾼다. 폐기 내용이 커밋되도록 실패해도 예외를 던지지 않는다. */
     @Transactional
     RotationResult rotate(String rawToken) {

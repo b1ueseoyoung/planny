@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 같은 이메일로 로그인에 연달아 실패하면 잠시 막아서 비밀번호를 하나씩 맞혀 보는 공격을 늦춘다.
+ * 비밀번호를 바꿀 때 지금 비밀번호를 틀린 것도 함께 센다.
  * 서버 한 대의 메모리에 센다. 서버를 여러 대로 늘리면 Redis 같은 공용 저장소로 옮겨야 한다.
  *
  * <p>비밀번호 확인(Argon2)은 느려서, 확인한 뒤에 세면 그 사이에 몰려온 요청이 모두 통과한다.
@@ -97,7 +98,7 @@ class LoginAttemptLimiter {
         long seconds = Math.max(1, (remaining.toMillis() + 999) / 1000);
         long minutes = (seconds + 59) / 60;
         var ex = new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_LOGIN_ATTEMPTS",
-                "로그인에 여러 번 실패해서 잠시 막았습니다. " + minutes + "분 뒤에 다시 시도해 주세요.");
+                "비밀번호를 여러 번 틀려서 잠시 막았습니다. " + minutes + "분 뒤에 다시 시도해 주세요.");
         ex.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
         return ex;
     }
@@ -105,7 +106,7 @@ class LoginAttemptLimiter {
     /** 같은 이메일로 확인 중인 시도가 있어서 지금은 받지 않는다. 확인이 끝나면 곧 결과가 정해지므로 짧게 기다리게 한다. */
     private static ApiException attemptsInProgress() {
         var ex = new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_LOGIN_ATTEMPTS",
-                "같은 계정으로 확인 중인 로그인이 있습니다. 잠시 뒤에 다시 시도해 주세요.");
+                "같은 계정의 비밀번호를 확인하고 있습니다. 잠시 뒤에 다시 시도해 주세요.");
         ex.getHeaders().set(HttpHeaders.RETRY_AFTER, "1");
         return ex;
     }

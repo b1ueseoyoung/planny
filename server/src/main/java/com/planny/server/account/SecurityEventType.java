@@ -21,7 +21,13 @@ enum SecurityEventType {
     SIGNUP_RATE_LIMITED("signup_rate_limited", Level.WARN),
 
     /** 이미 쓴 리프레시 토큰이 다시 와서 탈취로 보고 로그인을 끊음 */
-    REFRESH_TOKEN_REUSED("refresh_token_reused", Level.WARN);
+    REFRESH_TOKEN_REUSED("refresh_token_reused", Level.WARN),
+
+    /** 비밀번호를 바꾸고 다른 기기의 로그인을 모두 끝냄 */
+    PASSWORD_CHANGED("password_changed", Level.INFO),
+
+    /** 로그인한 상태에서 비밀번호를 바꾸려다 지금 비밀번호를 틀림 */
+    PASSWORD_CHANGE_FAILED("password_change_failed", Level.INFO);
 
     private final String code;
 
