@@ -91,6 +91,19 @@ class AuthTests {
     }
 
     @Test
+    void signupRejectsLeakedPassword() {
+        String email = "leaked-" + UUID.randomUUID() + "@example.com";
+
+        assertThat(post("/api/v1/auth/signup", """
+                {"email": "%s", "password": "%s"}""".formatted(email, TestAccounts.LEAKED_PASSWORD)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.errors[*].field").asArray().containsExactly("password");
+
+        assertThat(jdbc.sql("SELECT count(*) FROM users WHERE email = ?").param(email).query(Long.class).single())
+                .isZero();
+    }
+
+    @Test
     void loginRejectsTooLongEmail() {
         assertThat(post("/api/v1/auth/login", """
                 {"email": "%s@example.com", "password": "wrong password"}""".formatted("a".repeat(250))))

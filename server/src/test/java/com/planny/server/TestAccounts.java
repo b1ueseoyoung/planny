@@ -16,6 +16,9 @@ public final class TestAccounts {
 
     public static final String PASSWORD = "correct horse battery";
 
+    /** 테스트에서 유출된 것으로 보는 비밀번호 */
+    public static final String LEAKED_PASSWORD = "leaked password";
+
     private static final AtomicInteger NEXT_CLIENT = new AtomicInteger(1);
 
     private TestAccounts() {
