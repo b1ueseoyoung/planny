@@ -3,6 +3,7 @@
 // 로그아웃·탈퇴 도중 끝난 늦은 갱신 응답은 저장하지 않고 서버에서 즉시 폐기한다.
 // 어떤 경로에서도 토큰 원문을 로그로 출력하지 않는다.
 
+import { timedFetch } from "../api/fetch-with-timeout";
 import type { AuthTokens, SecureTokenStore } from "./token-store";
 
 export type RefreshOutcome =
@@ -39,7 +40,7 @@ export function isAuthTokenResponse(value: unknown): value is AuthTokens {
 
 export function createSingleFlightRefresher(options: SingleFlightRefresherOptions): SingleFlightRefresher {
   const { baseUrl, tokenStore } = options;
-  const doFetch: FetchLike = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+  const doFetch: FetchLike = options.fetchImpl ?? timedFetch;
 
   let epoch = 0;
   let inFlight: Promise<RefreshOutcome> | null = null;
