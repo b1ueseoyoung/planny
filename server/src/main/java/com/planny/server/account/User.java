@@ -5,11 +5,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
+// 바뀐 칸만 저장한다. 모든 칸을 저장하면 이름이나 예산을 바꾸는 요청이 그 사이에 바뀐 비밀번호를 예전 값으로 되돌릴 수 있다
+@DynamicUpdate
 @Entity
 @Table(name = "users")
 class User extends BaseEntity {
@@ -72,6 +75,10 @@ class User extends BaseEntity {
 
     UserPreferences getPreferences() {
         return UserPreferences.normalize(preferences);
+    }
+
+    void changePasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 
     void changeUserName(@Nullable String userName) {
