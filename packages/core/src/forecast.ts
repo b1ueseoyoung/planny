@@ -13,6 +13,12 @@ import type {
   MonthlyBudgets,
 } from "./types";
 import { addDays, addMonths, daysInMonth, diffDays, monthEnd, monthKey } from "./date";
+import {
+  DAILY_BASELINE_PRIOR_DAYS,
+  hasDailyBaseline,
+  normalizeDailyBaseline,
+  type DailyBaseline,
+} from "./daily-baseline";
 
 /** 평소 생활비 평균을 낼 때 보는 기간 (일) */
 export const ROUTINE_WINDOW_DAYS = 60;
@@ -28,6 +34,8 @@ export interface ForecastOptions {
   fixedExpenses?: FixedExpense[];
   /** 달마다 따로 설정한 예산 (해당 달에 값이 있으면 기본 예산 대신 사용) */
   monthlyBudgets?: MonthlyBudgets;
+  /** 온보딩 성향 3문항 등으로 정한 하루 생활비 시작값(Prior). 실제 기록이 쌓일수록 서서히 비중이 줄어든다. */
+  dailyBaseline?: DailyBaseline;
 }
 
 /** 특정 달에 적용할 예산 (달별 맞춤 예산 우선, 없으면 기본 예산) */
@@ -122,12 +130,14 @@ export function remainingFixedExpenses(
 /**
  * 일정을 뺀 평소 생활비의 카테고리별 하루 평균 (최근 60일).
  * 기록이 60일보다 짧으면 실제 기록 기간으로 나눈다.
+ * dailyBaseline(시작값)이 있으면 14일치 가중치(Prior)로 섞어, 첫날 지출 한 건으로 예측이 폭주하지 않게 한다.
  * 등록된 고정 지출과 겹치는 거래는 평균에서 제외해 이중 계산을 막는다.
  */
 export function routineDailyAverage(
   data: AppData,
   today: ISODate,
   fixedExpenses: FixedExpense[] = [],
+  dailyBaseline?: DailyBaseline,
 ): Partial<Record<Category, number>> {
   const activeFixed = fixedExpenses.filter((f) => f.active && f.amount > 0);
   const fixedTitles = new Set(activeFixed.map((f) => normalizeTitle(f.title)));
@@ -143,11 +153,32 @@ export function routineDailyAverage(
     if (hasFixedSubscription && t.category === "subscription") continue;
     sums[t.category] = (sums[t.category] ?? 0) + t.amount;
   }
-  if (!earliest) return {};
-  const days = diffDays(today, earliest) + 1;
+
+  const prior = normalizeDailyBaseline(dailyBaseline);
+  const usePrior = hasDailyBaseline(prior);
+
+  if (!usePrior) {
+    if (!earliest) return {};
+    const days = diffDays(today, earliest) + 1;
+    const result: Partial<Record<Category, number>> = {};
+    for (const [category, sum] of Object.entries(sums) as [Category, number][]) {
+      result[category] = sum / days;
+    }
+    return result;
+  }
+
+  const actualDays = earliest ? diffDays(today, earliest) + 1 : 0;
+  const denom = DAILY_BASELINE_PRIOR_DAYS + actualDays;
+  const categories = new Set<Category>([
+    ...(Object.keys(prior) as Category[]),
+    ...(Object.keys(sums) as Category[]),
+  ]);
   const result: Partial<Record<Category, number>> = {};
-  for (const [category, sum] of Object.entries(sums) as [Category, number][]) {
-    result[category] = sum / days;
+  for (const category of categories) {
+    const weighted = (prior[category] ?? 0) * DAILY_BASELINE_PRIOR_DAYS + (sums[category] ?? 0);
+    if (weighted > 0) {
+      result[category] = weighted / denom;
+    }
   }
   return result;
 }
@@ -160,8 +191,16 @@ export function isUpcoming(data: AppData, event: CalendarEvent, today: ISODate):
 }
 
 /** 평소 생활비 하루 평균 (카테고리 합) */
-export function routineDailyTotal(data: AppData, today: ISODate, fixedExpenses: FixedExpense[] = []): number {
-  return Object.values(routineDailyAverage(data, today, fixedExpenses)).reduce((sum, perDay) => sum + (perDay ?? 0), 0);
+export function routineDailyTotal(
+  data: AppData,
+  today: ISODate,
+  fixedExpenses: FixedExpense[] = [],
+  dailyBaseline?: DailyBaseline,
+): number {
+  return Object.values(routineDailyAverage(data, today, fixedExpenses, dailyBaseline)).reduce(
+    (sum, perDay) => sum + (perDay ?? 0),
+    0,
+  );
 }
 
 /** 거래가 기록된 가장 이른 날짜 (기록이 없으면 null) */
@@ -198,8 +237,9 @@ export function dailySpend(
   today: ISODate,
   fixedExpenses: FixedExpense[] = [],
   adjustments: Adjustments = {},
+  dailyBaseline?: DailyBaseline,
 ): DaySpend[] {
-  const dailyByCat = routineDailyAverage(data, today, fixedExpenses);
+  const dailyByCat = routineDailyAverage(data, today, fixedExpenses, dailyBaseline);
   let routine = 0;
   for (const [cat, perDay] of Object.entries(dailyByCat) as [Category, number][]) {
     const ratio = Math.min(Math.max(adjustments[cat] ?? 0, 0), 1);
@@ -271,7 +311,7 @@ export function computeMonthForecast(
   today: ISODate,
   options: ForecastOptions = {},
 ): MonthForecast {
-  const { adjustments = {}, extraEvent = null, fixedExpenses = [], monthlyBudgets } = options;
+  const { adjustments = {}, extraEvent = null, fixedExpenses = [], monthlyBudgets, dailyBaseline } = options;
   const budget = budgetForMonth(data, month, monthlyBudgets);
   const currentMonth = monthKey(today);
   const phase = month < currentMonth ? "past" : month === currentMonth ? "current" : "future";
@@ -290,7 +330,7 @@ export function computeMonthForecast(
   const routineByCategory: Partial<Record<Category, number>> = {};
   let routineProjected = 0;
   if (remainingDays > 0) {
-    const daily = routineDailyAverage(data, today, fixedExpenses);
+    const daily = routineDailyAverage(data, today, fixedExpenses, dailyBaseline);
     for (const [category, perDay] of Object.entries(daily) as [Category, number][]) {
       const base = Math.round(perDay * remainingDays);
       if (base <= 0) continue;

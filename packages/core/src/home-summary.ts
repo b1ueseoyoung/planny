@@ -13,6 +13,7 @@ import type {
   Transaction,
 } from "./types";
 import { addDays, dayOfWeek, daysInMonth, monthKey, monthStart, parseISODate, toISODate } from "./date";
+import type { DailyBaseline } from "./daily-baseline";
 import {
   budgetForMonth,
   dailySpend,
@@ -58,13 +59,14 @@ export function weekSummary(
   today: ISODate,
   fixedExpenses: FixedExpense[] = [],
   adjustments: Adjustments = {},
+  dailyBaseline?: DailyBaseline,
 ): WeekSummary {
   const { start, end } = weekRange(today);
-  const days = dailySpend(data, start, end, today, fixedExpenses, adjustments);
+  const days = dailySpend(data, start, end, today, fixedExpenses, adjustments, dailyBaseline);
   return {
     days,
     total: days.reduce((sum, d) => sum + d.amount, 0),
-    usual: Math.round(routineDailyTotal(data, today, fixedExpenses) * 7),
+    usual: Math.round(routineDailyTotal(data, today, fixedExpenses, dailyBaseline) * 7),
   };
 }
 

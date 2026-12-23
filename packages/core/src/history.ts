@@ -1,6 +1,7 @@
 // AI 예측에 넘길 과거 소비 요약 (평소 생활비 + 지난 일정의 실제 지출 + 예측 정확도 보정치)
 import type { AppData, Category, HistorySummary, ISODate, PredictedItem } from "./types";
 import { CATEGORY_LABEL } from "./categories";
+import type { DailyBaseline } from "./daily-baseline";
 import { diffDays } from "./date";
 import { predictionTotal, routineDailyAverage } from "./forecast";
 
@@ -9,9 +10,15 @@ const MIN_CALIBRATION_SAMPLES = 2;
 const MIN_CALIBRATION_RATIO = 0.75;
 const MAX_CALIBRATION_RATIO = 1.35;
 
-export function buildHistorySummary(data: AppData, today: ISODate): HistorySummary {
+export function buildHistorySummary(
+  data: AppData,
+  today: ISODate,
+  dailyBaseline?: DailyBaseline,
+): HistorySummary {
   const dailyAverageByCategory: Partial<Record<Category, number>> = {};
-  for (const [category, perDay] of Object.entries(routineDailyAverage(data, today)) as [Category, number][]) {
+  for (const [category, perDay] of Object.entries(
+    routineDailyAverage(data, today, [], dailyBaseline),
+  ) as [Category, number][]) {
     dailyAverageByCategory[category] = Math.round(perDay);
   }
 

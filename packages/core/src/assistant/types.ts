@@ -32,6 +32,8 @@ export interface ChatTurn {
   text: string;
 }
 
+import type { DailyBaseline } from "../daily-baseline";
+
 export interface AssistantContext {
   data: AppData;
   today: ISODate;
@@ -39,6 +41,7 @@ export interface AssistantContext {
   monthlyBudgets?: MonthlyBudgets;
   savedGoals?: MonthlyGoals;
   excludedCategories?: Category[];
+  dailyBaseline?: DailyBaseline;
 }
 
 export interface SuggestedEventAction {
@@ -71,6 +74,7 @@ export interface ChatRequest {
   monthlyBudgets?: MonthlyBudgets;
   savedGoals?: MonthlyGoals;
   excludedCategories?: Category[];
+  dailyBaseline?: DailyBaseline;
 }
 
 export interface ChatResponse {

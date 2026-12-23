@@ -235,12 +235,13 @@ function tryAnswerPeople(question: string, ctx: AssistantContext): ComputedAnswe
 function tryAnswerSaving(question: string, ctx: AssistantContext): ComputedAnswer | null {
   if (!/줄이|줄여|아끼|아낄|절약|어떻게\s*(하면|관리|줄)|절감|팁/.test(question)) return null;
 
-  const { data, today, fixedExpenses, monthlyBudgets, savedGoals, excludedCategories = [] } = ctx;
+  const { data, today, fixedExpenses, monthlyBudgets, savedGoals, excludedCategories = [], dailyBaseline } = ctx;
   const { month, label } = resolveTargetMonth(question, today);
   const forecast = computeMonthForecast(data, month, today, {
     fixedExpenses,
     monthlyBudgets,
     adjustments: savedGoals?.[month],
+    dailyBaseline,
   });
   const suggestions = buildSuggestions(forecast, excludedCategories).slice(0, 3);
 
@@ -410,6 +411,7 @@ function tryAnswerBudget(question: string, ctx: AssistantContext): ComputedAnswe
     fixedExpenses,
     monthlyBudgets,
     adjustments: savedGoals?.[month],
+    dailyBaseline: ctx.dailyBaseline,
   });
   const predictedTotal = forecast.spent + forecast.routineProjected + forecast.eventsProjected;
   const remaining = forecast.projectedBalance;
@@ -771,12 +773,13 @@ function tryAnswerInsights(question: string, ctx: AssistantContext): ComputedAns
 
 /** 8) 기본 종합 요약 */
 function buildOverviewAnswer(ctx: AssistantContext): ComputedAnswer {
-  const { data, today, fixedExpenses, monthlyBudgets, savedGoals } = ctx;
+  const { data, today, fixedExpenses, monthlyBudgets, savedGoals, dailyBaseline } = ctx;
   const month = monthKey(today);
   const forecast = computeMonthForecast(data, month, today, {
     fixedExpenses,
     monthlyBudgets,
     adjustments: savedGoals?.[month],
+    dailyBaseline,
   });
   const predictedTotal = forecast.spent + forecast.routineProjected + forecast.eventsProjected;
   const remaining = forecast.projectedBalance;
@@ -840,10 +843,10 @@ export function buildCreateEventAnswer(
     projectedBalanceAfter: number;
   };
 } {
-  const { data, today, fixedExpenses, monthlyBudgets, savedGoals } = ctx;
+  const { data, today, fixedExpenses, monthlyBudgets, savedGoals, dailyBaseline } = ctx;
   const month = monthKey(prediction.startDate);
   const estimatedTotal = predictionTotal(prediction);
-  const opts = { fixedExpenses, monthlyBudgets, adjustments: savedGoals?.[month] };
+  const opts = { fixedExpenses, monthlyBudgets, adjustments: savedGoals?.[month], dailyBaseline };
   const before = computeMonthForecast(data, month, today, opts);
 
   const syntheticEvent: CalendarEvent = {
