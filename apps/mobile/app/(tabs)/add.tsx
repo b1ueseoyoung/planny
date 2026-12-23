@@ -127,7 +127,7 @@ export default function AddEventScreen() {
   }
 
   return (
-    <FormScreen contentContainerStyle={[styles.ask, { paddingTop: insets.top + 14 }]}>
+    <FormScreen style={{ marginTop: insets.top }} contentContainerStyle={styles.ask}>
       <View style={styles.askTitle}>
         <AppText weight="bold" size={28} style={styles.title}>
           무엇을 넣을까요?
@@ -360,7 +360,7 @@ function useSettled<T>(value: T, ms: number): T {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   title: { lineHeight: 36 },
-  ask: { paddingHorizontal: 22, paddingBottom: 32, gap: 14 },
+  ask: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 32, gap: 14 },
   askTitle: { gap: 4, marginBottom: 4 },
   textarea: { minHeight: 96, textAlignVertical: "top", fontSize: 18, lineHeight: 26 },
   examples: { marginTop: 18, gap: 12 },
