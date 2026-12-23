@@ -1,4 +1,5 @@
 import { IconCheck } from "@tabler/icons-react";
+import type { DailyBaseline } from "@planny/core/daily-baseline";
 import type { Adjustments, AppData, FixedExpense, ISODate, MonthKey, MonthlyBudgets } from "@planny/core/types";
 import { dayOfWeek, daysInMonth, formatDateKo, monthEnd, monthStart, WEEKDAYS_KO } from "@planny/core/date";
 import { formatCompact } from "@planny/core/format";
@@ -12,6 +13,7 @@ interface Props {
   fixedExpenses?: FixedExpense[];
   adjustments?: Adjustments;
   monthlyBudgets?: MonthlyBudgets;
+  dailyBaseline?: DailyBaseline;
   selected: ISODate;
   onSelect: (date: ISODate) => void;
 }
@@ -24,10 +26,11 @@ export function MonthCalendar({
   fixedExpenses = [],
   adjustments,
   monthlyBudgets,
+  dailyBaseline,
   selected,
   onSelect,
 }: Props) {
-  const days = dailySpend(data, monthStart(month), monthEnd(month), today, fixedExpenses, adjustments);
+  const days = dailySpend(data, monthStart(month), monthEnd(month), today, fixedExpenses, adjustments, dailyBaseline);
   const dailyBudget = budgetForMonth(data, month, monthlyBudgets) / daysInMonth(month);
   const offset = dayOfWeek(monthStart(month));
 

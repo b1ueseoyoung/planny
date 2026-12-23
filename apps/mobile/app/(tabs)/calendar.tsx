@@ -21,8 +21,17 @@ import { WideButton } from "@/components/form";
 import { useAppTheme } from "@/theme/ThemeProvider";
 
 export default function CalendarScreen() {
-  const { data, today, fixedExpenses, savedGoals, monthlyBudgets, addTransaction, updateTransaction, removeTransaction } =
-    useAppData();
+  const {
+    data,
+    today,
+    fixedExpenses,
+    savedGoals,
+    monthlyBudgets,
+    dailyBaseline,
+    addTransaction,
+    updateTransaction,
+    removeTransaction,
+  } = useAppData();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -52,13 +61,19 @@ export default function CalendarScreen() {
 
   // 웹 HomeScreen.tsx와 정확히 같은 @planny/core 공식과 옵션으로 계산해 웹·앱 금액이 1원도 어긋나지 않게 한다
   const forecast = useMemo(
-    () => computeMonthForecast(data, month, today, { fixedExpenses, adjustments: activeGoal, monthlyBudgets }),
-    [activeGoal, data, fixedExpenses, month, monthlyBudgets, today],
+    () =>
+      computeMonthForecast(data, month, today, {
+        fixedExpenses,
+        adjustments: activeGoal,
+        monthlyBudgets,
+        dailyBaseline,
+      }),
+    [activeGoal, dailyBaseline, data, fixedExpenses, month, monthlyBudgets, today],
   );
 
   const week = useMemo(
-    () => weekSummary(data, today, fixedExpenses, currentMonthGoal),
-    [currentMonthGoal, data, fixedExpenses, today],
+    () => weekSummary(data, today, fixedExpenses, currentMonthGoal, dailyBaseline),
+    [currentMonthGoal, dailyBaseline, data, fixedExpenses, today],
   );
 
   const upcoming = useMemo(
@@ -160,6 +175,7 @@ export default function CalendarScreen() {
           weekDays={week.days}
           fixedExpenses={fixedExpenses}
           activeGoal={activeGoal}
+          dailyBaseline={dailyBaseline}
           onSelectDate={(date) => {
             setSelected(date);
             setMonth(monthKey(date));
@@ -261,14 +277,14 @@ function DayPanel({
   onOpenEvent: (id: string) => void;
   onAddEvent: () => void;
 }) {
-  const { data, today, fixedExpenses, savedGoals } = useAppData();
+  const { data, today, fixedExpenses, savedGoals, dailyBaseline } = useAppData();
   const { colors } = useAppTheme();
   const goal = savedGoals[monthKey(date)];
 
   const items = useMemo(() => dayBoxItems(data, date, today, fixedExpenses), [data, date, fixedExpenses, today]);
   const [day] = useMemo(
-    () => dailySpend(data, date, date, today, fixedExpenses, goal),
-    [data, date, fixedExpenses, goal, today],
+    () => dailySpend(data, date, date, today, fixedExpenses, goal, dailyBaseline),
+    [dailyBaseline, data, date, fixedExpenses, goal, today],
   );
 
   // 물건으로 나온 일정 말고도 이날에 걸친 일정 (지난 일정, 여러 날 이어지는 일정)

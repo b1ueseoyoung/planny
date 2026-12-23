@@ -18,12 +18,13 @@ test("로그아웃 초기값은 호출할 때마다 새 객체라 앞 계정 데
   assert.notEqual(createEmptyPreferences(), createEmptyPreferences());
 });
 
-test("로그아웃 뒤 보조 설정은 고정 지출, 월별 목표, 월별 예산, 제외 카테고리가 모두 비어요", () => {
+test("로그아웃 뒤 보조 설정은 고정 지출, 월별 목표, 월별 예산, 제외 카테고리, 하루 생활비 시작값이 모두 비어요", () => {
   assert.deepEqual(createEmptyPreferences(), {
     fixedExpenses: [],
     monthlyBudgets: {},
     savedGoals: {},
     excludedCategories: [],
+    dailyBaseline: {},
   });
 });
 

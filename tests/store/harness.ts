@@ -21,6 +21,7 @@ export const KEYS = {
   goals: "planny:monthly-goals:v1",
   budgets: "planny:monthly-budgets:v1",
   excluded: "planny:excluded-categories:v1",
+  baseline: "planny:daily-baseline:v1",
   onboarded: "planny:onboarded:v1",
   queue: "planny:sync-queue:v1",
 } as const;
@@ -28,7 +29,7 @@ export const KEYS = {
 export const EVENT_ID = "11111111-1111-4111-8111-111111111111";
 export const TX_ID = "22222222-2222-4222-8222-222222222222";
 export const USER = { email: "a@example.com", userName: "가", budget: 900_000 };
-export const NO_PREFS = { fixedExpenses: [], monthlyBudgets: {}, savedGoals: {}, excludedCategories: [] };
+export const NO_PREFS = { fixedExpenses: [], monthlyBudgets: {}, savedGoals: {}, excludedCategories: [], dailyBaseline: {} };
 
 export const prediction: EventPrediction = {
   title: "저녁 모임",

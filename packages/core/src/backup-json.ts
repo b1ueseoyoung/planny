@@ -63,6 +63,7 @@ const fixedExpenseSchema = z.object({
 });
 
 const adjustmentsSchema = z.partialRecord(z.enum(CATEGORIES), z.number().min(0).max(1));
+const dailyBaselineSchema = z.partialRecord(z.enum(CATEGORIES), z.number().int().min(0).max(10_000_000));
 
 const backupSchema = z.object({
   userName: z.string().max(20).default("나"),
@@ -73,6 +74,7 @@ const backupSchema = z.object({
   monthlyBudgets: z.record(monthKeySchema, z.number().int().min(0).max(1_000_000_000)).optional(),
   savedGoals: z.record(monthKeySchema, adjustmentsSchema).optional(),
   excludedCategories: z.array(z.enum(CATEGORIES)).max(CATEGORIES.length).optional(),
+  dailyBaseline: dailyBaselineSchema.optional(),
 });
 
 export interface BackupExtras {
@@ -80,6 +82,7 @@ export interface BackupExtras {
   monthlyBudgets?: MonthlyBudgets;
   savedGoals?: MonthlyGoals;
   excludedCategories?: Category[];
+  dailyBaseline?: Partial<Record<Category, number>>;
 }
 
 export function serializeBackup(data: AppData, extras: FixedExpense[] | BackupExtras = {}): string {
@@ -93,6 +96,7 @@ export function serializeBackup(data: AppData, extras: FixedExpense[] | BackupEx
       monthlyBudgets: normalized.monthlyBudgets ?? {},
       savedGoals: normalized.savedGoals ?? {},
       excludedCategories: normalized.excludedCategories ?? [],
+      dailyBaseline: normalized.dailyBaseline ?? {},
     },
     null,
     2,
@@ -107,6 +111,7 @@ export type ParseBackupResult =
       monthlyBudgets: MonthlyBudgets;
       savedGoals: MonthlyGoals;
       excludedCategories: Category[];
+      dailyBaseline: Partial<Record<Category, number>>;
     }
   | { ok: false; error: string };
 
@@ -123,8 +128,17 @@ export function parseBackupJson(raw: string): ParseBackupResult {
     return { ok: false, error: "Planny 백업 파일 형식과 맞지 않아요." };
   }
 
-  const { userName, budget, transactions, events, fixedExpenses, monthlyBudgets, savedGoals, excludedCategories } =
-    parsed.data;
+  const {
+    userName,
+    budget,
+    transactions,
+    events,
+    fixedExpenses,
+    monthlyBudgets,
+    savedGoals,
+    excludedCategories,
+    dailyBaseline,
+  } = parsed.data;
   return {
     ok: true,
     data: {
@@ -137,5 +151,6 @@ export function parseBackupJson(raw: string): ParseBackupResult {
     monthlyBudgets: monthlyBudgets ?? {},
     savedGoals: savedGoals ?? {},
     excludedCategories: excludedCategories ? [...new Set(excludedCategories)] : [],
+    dailyBaseline: dailyBaseline ?? {},
   };
 }

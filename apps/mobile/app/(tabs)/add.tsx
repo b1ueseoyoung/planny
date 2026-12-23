@@ -35,7 +35,7 @@ const EXAMPLES: { text: string; object: BoxObject }[] = [
 const SETTLE_MS = 500;
 
 export default function AddEventScreen() {
-  const { data, today, auth, addEvent } = useAppData();
+  const { data, today, dailyBaseline, auth, addEvent } = useAppData();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -83,7 +83,7 @@ export default function AddEventScreen() {
         text: trimmed.slice(0, MAX_TEXT_LENGTH),
         defaultDate,
         today,
-        history: buildHistorySummary(data, today),
+        history: buildHistorySummary(data, today, dailyBaseline),
       },
       auth.authenticated,
     );
@@ -233,7 +233,7 @@ function PredictedEvent({
   onBack: () => void;
   onSave: () => void;
 }) {
-  const { data, today, fixedExpenses, savedGoals, monthlyBudgets } = useAppData();
+  const { data, today, fixedExpenses, savedGoals, monthlyBudgets, dailyBaseline } = useAppData();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
@@ -244,7 +244,7 @@ function PredictedEvent({
   const month = monthKey(valid ? settled.startDate : today);
 
   const { before, after } = useMemo(() => {
-    const options = { fixedExpenses, adjustments: savedGoals[month], monthlyBudgets };
+    const options = { fixedExpenses, adjustments: savedGoals[month], monthlyBudgets, dailyBaseline };
     const extraEvent: EventPrediction | null = valid ? { ...response.prediction, ...cleanDraft(settled) } : null;
     const without = computeMonthForecast(data, month, today, options);
     const withEvent = computeMonthForecast(data, month, today, { ...options, extraEvent });
@@ -252,7 +252,7 @@ function PredictedEvent({
       before: buildMonthBox(data, without, today, { fixedExpenses }),
       after: buildMonthBox(data, withEvent, today, { fixedExpenses, extraEvent }),
     };
-  }, [data, fixedExpenses, month, monthlyBudgets, response.prediction, savedGoals, settled, today, valid]);
+  }, [dailyBaseline, data, fixedExpenses, month, monthlyBudgets, response.prediction, savedGoals, settled, today, valid]);
 
   const impact = eventImpact(before, after, month);
   const total = draft.items.reduce((sum, item) => sum + item.amount, 0);

@@ -22,7 +22,8 @@ import { useAppTheme } from "@/theme/ThemeProvider";
 const MESSAGE_MS = 5000;
 
 export default function BoxScreen() {
-  const { data, today, fixedExpenses, savedGoals, monthlyBudgets, onboarded, auth, addTransaction } = useAppData();
+  const { data, today, fixedExpenses, savedGoals, monthlyBudgets, dailyBaseline, onboarded, auth, addTransaction } =
+    useAppData();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -37,8 +38,14 @@ export default function BoxScreen() {
   const month = monthKey(today);
   // 웹 홈과 같은 @planny/core 공식과 옵션으로 계산해 웹·앱 금액이 1원도 어긋나지 않게 한다
   const forecast = useMemo(
-    () => computeMonthForecast(data, month, today, { fixedExpenses, adjustments: savedGoals[month], monthlyBudgets }),
-    [data, fixedExpenses, month, monthlyBudgets, savedGoals, today],
+    () =>
+      computeMonthForecast(data, month, today, {
+        fixedExpenses,
+        adjustments: savedGoals[month],
+        monthlyBudgets,
+        dailyBaseline,
+      }),
+    [dailyBaseline, data, fixedExpenses, month, monthlyBudgets, savedGoals, today],
   );
   const box = useMemo(
     () => buildMonthBox(data, forecast, today, { fixedExpenses }),

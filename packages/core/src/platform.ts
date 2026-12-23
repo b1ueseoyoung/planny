@@ -1,6 +1,7 @@
 // 앱 데이터 스토어가 실행 환경(웹, 모바일 앱)에 맡기는 일의 약속.
 // 스토어는 "저장해", "서버에 보내"만 말하고, 실제 방법은 환경마다 이 모양대로 만들어 끼운다.
 
+import type { DailyBaseline } from "./daily-baseline";
 import type {
   AppData,
   CalendarEvent,
@@ -23,6 +24,8 @@ export interface UserPreferences {
   monthlyBudgets: MonthlyBudgets;
   savedGoals: MonthlyGoals;
   excludedCategories: Category[];
+  /** 온보딩 성향 등으로 정한 하루 생활비 시작값 (원/일) */
+  dailyBaseline?: DailyBaseline;
 }
 
 /**

@@ -11,6 +11,7 @@ import {
 import { dailySpend, type DaySpend } from "@planny/core/forecast";
 import { formatCompact, formatWon } from "@planny/core/format";
 import { objectForEvent, type BoxObject } from "@planny/core/month-box";
+import type { DailyBaseline } from "@planny/core/daily-baseline";
 import type { Adjustments, AppData, FixedExpense, ISODate, MonthKey } from "@planny/core/types";
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -27,6 +28,7 @@ export interface CalendarSectionProps {
   weekDays: DaySpend[];
   fixedExpenses: FixedExpense[];
   activeGoal?: Adjustments;
+  dailyBaseline?: DailyBaseline;
   onSelectDate: (date: ISODate) => void;
 }
 
@@ -39,6 +41,7 @@ export function CalendarSection({
   weekDays,
   fixedExpenses,
   activeGoal,
+  dailyBaseline,
   onSelectDate,
 }: CalendarSectionProps) {
   // 일정이 있는 날에는 그 일정의 물건을 작게 놓는다 (하루에 여러 개면 가장 먼저 시작한 일정)
@@ -59,8 +62,8 @@ export function CalendarSection({
 
   const monthDays = useMemo(() => {
     if (!expanded) return [];
-    return dailySpend(data, monthStart(month), monthEnd(month), today, fixedExpenses, activeGoal);
-  }, [activeGoal, data, expanded, fixedExpenses, month, today]);
+    return dailySpend(data, monthStart(month), monthEnd(month), today, fixedExpenses, activeGoal, dailyBaseline);
+  }, [activeGoal, dailyBaseline, data, expanded, fixedExpenses, month, today]);
 
   const leadingBlanks = expanded ? dayOfWeek(monthStart(month)) : 0;
 

@@ -28,7 +28,7 @@ const RECURRENCE_OPTIONS: RecurrenceFrequency[] = ["none", "weekly", "biweekly",
 type Step = "input" | "loading" | "result";
 
 export function NewEventScreen() {
-  const { data, today, addEvent } = useAppData();
+  const { data, today, dailyBaseline, addEvent } = useAppData();
   const router = useRouter();
   const dateParam = useSearchParams().get("date");
 
@@ -80,7 +80,7 @@ export function NewEventScreen() {
     if (!trimmed) return;
     setText(trimmed);
     setStep("loading");
-    const history = buildHistorySummary(data, today);
+    const history = buildHistorySummary(data, today, dailyBaseline);
     const response = await fetchPrediction({
       text: trimmed,
       defaultDate: date,

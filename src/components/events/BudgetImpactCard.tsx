@@ -13,14 +13,20 @@ import { EventBudgetWhatIf, eventBudgetCategories } from "./EventBudgetWhatIf";
 
 /** 이 일정을 추가하면 그 달 예상 잔액이 어떻게 바뀌는지 */
 export function BudgetImpactCard({ prediction }: { prediction: EventPrediction }) {
-  const { data, today, fixedExpenses, savedGoals, monthlyBudgets, excludedCategories } = useAppData();
+  const { data, today, fixedExpenses, savedGoals, monthlyBudgets, excludedCategories, dailyBaseline } = useAppData();
   const month = monthKey(prediction.startDate);
   const adjustments = savedGoals[month];
-  const before = computeMonthForecast(data, month, today, { fixedExpenses, adjustments, monthlyBudgets });
+  const before = computeMonthForecast(data, month, today, {
+    fixedExpenses,
+    adjustments,
+    monthlyBudgets,
+    dailyBaseline,
+  });
   const after = computeMonthForecast(data, month, today, {
     fixedExpenses,
     adjustments,
     monthlyBudgets,
+    dailyBaseline,
     extraEvent: prediction,
   });
   const suggestions = buildSuggestions(after, excludedCategories).slice(0, 3);
@@ -67,6 +73,7 @@ export function BudgetImpactCard({ prediction }: { prediction: EventPrediction }
           fixedExpenses={fixedExpenses}
           monthlyBudgets={monthlyBudgets}
           baseAdjustments={adjustments}
+          dailyBaseline={dailyBaseline}
         />
       ) : (
         <p className="mt-4 rounded-xl bg-surface-2 px-3 py-2 text-xs text-ink-2">
