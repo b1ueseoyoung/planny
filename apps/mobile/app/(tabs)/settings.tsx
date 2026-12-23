@@ -1,22 +1,26 @@
+// 설정: 한 달 예산과 이름, 화면 밝기, 계정, 기록 관리.
+import { Ionicons } from "@expo/vector-icons";
 import { dailyBaselineTotal, hasDailyBaseline } from "@planny/core/daily-baseline";
+import { formatDateKo, isSupportedDate } from "@planny/core/date";
 import { formatWon } from "@planny/core/format";
 import { useAppData } from "@planny/store";
-import { Link, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { Alert, Linking, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { useIsFocused, useRouter } from "expo-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { Alert, Linking, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { MobileAiCreditSummary } from "@/api/ai-credits";
+import { AmountInput } from "@/components/AmountInput";
 import { AppText } from "@/components/AppText";
 import { FormScreen } from "@/components/FormScreen";
+import { Chip, Field, Input, WideButton } from "@/components/form";
 import { fetchMobileAiCredits } from "@/platform/mobile-platform";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import type { ThemePreference } from "@/theme/colors";
-import { FONTS } from "@/theme/typography";
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
-  { value: "dark", label: "다크" },
-  { value: "light", label: "라이트" },
-  { value: "system", label: "시스템" },
+  { value: "dark", label: "어둡게" },
+  { value: "light", label: "밝게" },
+  { value: "system", label: "휴대폰 설정대로" },
 ];
 
 const BUDGET_PRESETS = [800_000, 1_200_000, 1_500_000, 2_000_000] as const;
@@ -32,19 +36,22 @@ export default function SettingsScreen() {
     resetToMock,
     startFresh,
   } = useAppData();
-  const { preference, resolvedTheme, colors, setPreference } = useAppTheme();
+  const { preference, colors, setPreference } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const focused = useIsFocused();
 
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [budgetDraft, setBudgetDraft] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
   const [busyAction, setBusyAction] = useState<"logout" | "delete" | "retry" | null>(null);
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
+
   const [aiCredits, setAiCredits] = useState<MobileAiCreditSummary | null>(null);
 
+  // 다른 탭에서 AI를 쓰고 돌아오면 남은 개수가 바뀌므로, 설정을 열 때마다 다시 불러온다
   useEffect(() => {
-    if (!auth.authenticated) return;
+    if (!auth.authenticated || !focused) return;
     let active = true;
     void fetchMobileAiCredits().then((summary) => {
       if (active && summary) setAiCredits(summary);
@@ -52,26 +59,32 @@ export default function SettingsScreen() {
     return () => {
       active = false;
     };
-  }, [auth.authenticated]);
+  }, [auth.authenticated, focused]);
+
+  // 저장했다는 안내는 잠깐만 보여 준다. 계속 두면 로그아웃한 뒤에도 남는다
+  useEffect(() => {
+    if (!profileSaved) return;
+    const timer = setTimeout(() => setProfileSaved(false), 4000);
+    return () => clearTimeout(timer);
+  }, [profileSaved]);
 
   const nameInput = nameDraft ?? data.userName;
   const budgetInput = budgetDraft ?? String(data.budget);
-  const setNameInput = (next: string) => setNameDraft(next);
-  const setBudgetInput = (next: string) => setBudgetDraft(next);
-
-  const parsedBudget = Math.max(0, Math.round(Number(budgetInput.replace(/[^0-9]/g, "")) || 0));
+  const budget = Number(budgetInput) || 0;
+  const cleanName = nameInput.trim().slice(0, 20) || "나";
+  const changed = cleanName !== data.userName || budget !== data.budget;
 
   const handleSaveProfile = () => {
-    const cleanName = nameInput.trim().slice(0, 20) || "나";
-    if (cleanName !== data.userName) {
-      setUserName(cleanName);
-    }
-    if (parsedBudget !== data.budget) {
-      setBudget(parsedBudget);
-    }
+    if (cleanName !== data.userName) setUserName(cleanName);
+    if (budget !== data.budget) setBudget(budget);
     setNameDraft(null);
     setBudgetDraft(null);
     setProfileSaved(true);
+  };
+
+  const editBudget = (digits: string) => {
+    setProfileSaved(false);
+    setBudgetDraft(digits);
   };
 
   const handleLogout = async () => {
@@ -79,15 +92,20 @@ export default function SettingsScreen() {
     setAccountMessage(null);
     const result = await auth.logout();
     setBusyAction(null);
-    if (!result.ok && result.error) {
-      setAccountMessage(result.error);
+    if (!result.ok) {
+      if (result.error) setAccountMessage(result.error);
+      return;
     }
+    // 다음에 로그인하는 계정에 앞 계정의 값이 섞이지 않게 비운다
+    setNameDraft(null);
+    setBudgetDraft(null);
+    setAiCredits(null);
   };
 
   const handleDeleteAccount = () => {
     Alert.alert(
       "계정 탈퇴",
-      "서버의 계정·일정·지출 기록이 모두 지워지고 되돌릴 수 없어요.\n이 기기의 기록은 그대로 남아요. 정말 탈퇴할까요?",
+      "계정에 저장된 지출과 일정이 모두 지워지고 되돌릴 수 없어요.\n이 휴대폰의 기록은 그대로 남아요. 정말 탈퇴할까요?",
       [
         { text: "취소", style: "cancel" },
         {
@@ -112,420 +130,288 @@ export default function SettingsScreen() {
   const handleRetrySync = async () => {
     setBusyAction("retry");
     setAccountMessage(null);
-    const result = await auth.retrySync();
+    // 실패한 이유는 바로 위 안내(auth.syncError)에 이미 나온다
+    await auth.retrySync();
     setBusyAction(null);
-    if (!result.ok && result.error) {
-      setAccountMessage(result.error);
-    }
   };
 
   const handleResetToMock = () => {
-    Alert.alert("샘플 데이터로 채우기", "지금 기록을 샘플 데이터로 바꿀까요?", [
-      { text: "취소", style: "cancel" },
-      { text: "바꾸기", onPress: () => resetToMock() },
-    ]);
+    Alert.alert(
+      "샘플로 채우기",
+      auth.authenticated
+        ? "지금 기록을 지우고 샘플로 바꿀까요? 계정에 저장된 기록도 함께 바뀌어요."
+        : "지금 기록을 지우고 샘플로 바꿀까요?",
+      [
+        { text: "취소", style: "cancel" },
+        { text: "바꾸기", style: "destructive", onPress: () => resetToMock() },
+      ],
+    );
   };
 
   const handleStartFresh = () => {
-    Alert.alert("빈 상태로 새로 시작", "현재 일정과 지출 기록을 모두 비울까요?", [
-      { text: "취소", style: "cancel" },
-      { text: "비우기", style: "destructive", onPress: () => startFresh() },
-    ]);
+    Alert.alert(
+      "기록 모두 지우기",
+      auth.authenticated
+        ? "지출과 일정을 모두 지울까요? 계정에 저장된 기록도 함께 지워지고 되돌릴 수 없어요."
+        : "지출과 일정을 모두 지울까요? 되돌릴 수 없어요.",
+      [
+        { text: "취소", style: "cancel" },
+        { text: "지우기", style: "destructive", onPress: () => startFresh() },
+      ],
+    );
+  };
+
+  const openPrivacy = () => {
+    const base = (process.env.EXPO_PUBLIC_AI_URL ?? "").trim().replace(/\/+$/, "");
+    if (!base) {
+      Alert.alert(
+        "개인정보 처리방침",
+        __DEV__
+          ? "EXPO_PUBLIC_AI_URL에 웹 주소를 넣으면 /privacy 페이지를 열어요."
+          : "지금은 페이지를 열 수 없어요.",
+      );
+      return;
+    }
+    void Linking.openURL(`${base}/privacy`).catch(() => {
+      Alert.alert("열지 못했어요", "브라우저에서 개인정보 처리방침을 열지 못했어요.");
+    });
   };
 
   return (
-    <FormScreen contentContainerStyle={[styles.content, { paddingTop: insets.top + 14 }]}>
-      <AppText weight="bold" size={24}>
+    <FormScreen style={{ marginTop: insets.top }} contentContainerStyle={styles.content}>
+      <AppText weight="bold" size={28} style={styles.title}>
         설정
       </AppText>
 
-      {/* 프로필 및 한 달 예산 */}
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-        <AppText weight="semibold" size={16}>
-          프로필 · 한 달 예산
-        </AppText>
-
-        <View style={styles.field}>
-          <AppText weight="medium" size={13} tone="ink-2">
-            이름
-          </AppText>
-          <TextInput
+      <View style={styles.fields}>
+        <Field label="한 달 예산">
+          <AmountInput value={budgetInput} onChangeValue={editBudget} accessibilityLabel="한 달 예산" />
+          <View style={styles.chips}>
+            {BUDGET_PRESETS.map((amount) => (
+              <Chip
+                key={amount}
+                label={`${amount / 10_000}만원`}
+                active={budget === amount}
+                onPress={() => editBudget(String(amount))}
+              />
+            ))}
+          </View>
+        </Field>
+        <Field label="이름">
+          <Input
             value={nameInput}
-            onChangeText={(v) => {
+            onChangeText={(text) => {
               setProfileSaved(false);
-              setNameInput(v);
+              setNameDraft(text);
             }}
             maxLength={20}
             placeholder="나"
-            placeholderTextColor={colors.muted}
-            style={[
-              styles.input,
-              { backgroundColor: colors["surface-2"], borderColor: colors.line, color: colors.ink },
-            ]}
+            accessibilityLabel="이름"
           />
-        </View>
-
-        <View style={styles.field}>
-          <AppText weight="medium" size={13} tone="ink-2">
-            한 달 생활비 예산 ({formatWon(parsedBudget)})
-          </AppText>
-          <TextInput
-            value={budgetInput}
-            onChangeText={(v) => {
-              setProfileSaved(false);
-              setBudgetInput(v.replace(/[^0-9]/g, ""));
-            }}
-            keyboardType="number-pad"
-            placeholder="1200000"
-            placeholderTextColor={colors.muted}
-            style={[
-              styles.input,
-              { backgroundColor: colors["surface-2"], borderColor: colors.line, color: colors.ink },
-            ]}
-          />
-          <View style={styles.presetRow}>
-            {BUDGET_PRESETS.map((amount) => (
-              <Pressable
-                key={amount}
-                onPress={() => {
-                  setProfileSaved(false);
-                  setBudgetInput(String(amount));
-                }}
-                style={[
-                  styles.presetChip,
-                  {
-                    backgroundColor:
-                      parsedBudget === amount ? colors["primary-soft"] : colors["surface-2"],
-                  },
-                ]}
-              >
-                <AppText
-                  weight="medium"
-                  size={12}
-                  tone={parsedBudget === amount ? "primary" : "ink-2"}
-                >
-                  {amount / 10_000}만원
-                </AppText>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        {profileSaved && (
-          <AppText size={13} tone="good">
-            이름과 예산을 저장했어요.
-          </AppText>
+        </Field>
+        {changed ? (
+          <WideButton label="바꾼 내용 저장" disabled={budget <= 0} onPress={handleSaveProfile} />
+        ) : (
+          profileSaved && (
+            <AppText weight="medium" size={15} tone="good" accessibilityLiveRegion="polite">
+              바꾼 내용을 저장했어요
+            </AppText>
+          )
         )}
-
-        <Pressable
-          onPress={handleSaveProfile}
-          style={[styles.primaryButton, { backgroundColor: colors["primary-fill"] }]}
-        >
-          <AppText weight="semibold" size={14} tone="on-primary">
-            이름 · 예산 저장
-          </AppText>
-        </Pressable>
       </View>
 
-      {/* 화면 테마 */}
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-        <AppText weight="semibold" size={16}>
-          화면 테마
-        </AppText>
-        <AppText size={13} tone="muted">
-          현재 적용된 테마: {resolvedTheme === "dark" ? "다크" : "라이트"}
-        </AppText>
-        <View style={[styles.segment, { backgroundColor: colors["surface-2"] }]}>
-          {THEME_OPTIONS.map((option) => {
-            const active = preference === option.value;
-            return (
-              <Pressable
-                key={option.value}
-                onPress={() => setPreference(option.value)}
-                style={[styles.segmentItem, active && { backgroundColor: colors["primary-fill"] }]}
-              >
-                <AppText
-                  weight={active ? "semibold" : "medium"}
-                  size={14}
-                  tone={active ? "on-primary" : "ink-2"}
-                >
-                  {option.label}
-                </AppText>
-              </Pressable>
-            );
-          })}
+      <Section title="화면 밝기">
+        <View style={styles.chips}>
+          {THEME_OPTIONS.map((option) => (
+            <Chip
+              key={option.value}
+              label={option.label}
+              active={preference === option.value}
+              onPress={() => setPreference(option.value)}
+            />
+          ))}
         </View>
-      </View>
+      </Section>
 
-      {/* 계정 및 동기화 */}
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-        <AppText weight="semibold" size={16}>
-          계정 및 동기화
-        </AppText>
-
+      <Section title="계정">
         {auth.loading ? (
-          <AppText size={13} tone="muted">
-            로그인 상태를 확인하는 중이에요...
+          <AppText size={15} tone="muted">
+            로그인했는지 확인하고 있어요
           </AppText>
         ) : auth.authenticated ? (
           <>
-            <View style={styles.accountInfo}>
-              <AppText weight="semibold" size={15}>
+            <View>
+              <AppText weight="medium" size={16}>
                 {auth.user?.userName ?? data.userName}
               </AppText>
-              <AppText size={13} tone="muted">
-                {auth.user?.email ?? "로그인됨"}
+              <AppText size={15} tone="muted">
+                {auth.user?.email ?? "로그인했어요"}
               </AppText>
             </View>
 
             {aiCredits && (
-              <View style={[styles.syncBanner, { backgroundColor: colors["surface-2"] }]}>
-                <View style={styles.creditRow}>
-                  <AppText weight="medium" size={13} tone="ink-2">
-                    이번 달 AI 크레딧
-                  </AppText>
-                  <AppText weight="bold" size={13} tone="primary">
-                    {aiCredits.monthlyRemaining} / {aiCredits.monthlyLimit}
-                  </AppText>
-                </View>
-                <AppText size={12} tone="muted">
-                  오늘 일정 예상 AI {aiCredits.dailyPredictRemaining}/{aiCredits.dailyPredictLimit} ·{" "}
-                  {aiCredits.resetDate} 초기화
+              <View>
+                <AppText weight="medium" size={16}>
+                  이번 달 AI 크레딧 {aiCredits.monthlyLimit}개 중에 {aiCredits.monthlyRemaining}개 남았어요
+                </AppText>
+                <AppText size={14} tone="muted" style={styles.detail}>
+                  {creditDetail(aiCredits)}
                 </AppText>
               </View>
             )}
 
             {(auth.pendingSyncCount > 0 || auth.syncError) && (
-              <View style={[styles.syncBanner, { backgroundColor: colors["surface-2"] }]}>
-                <AppText size={13} tone={auth.syncError ? "warning" : "ink-2"}>
-                  {auth.syncError ?? `서버에 보낼 변경 ${auth.pendingSyncCount}건이 대기 중이에요.`}
-                </AppText>
-                <Pressable
+              <View style={[styles.notice, { backgroundColor: colors["surface-2"] }]}>
+                <View accessibilityLiveRegion="polite">
+                  {auth.pendingSyncCount > 0 && (
+                    <AppText weight="medium" size={15} style={styles.body}>
+                      아직 계정에 저장하지 못한 내용이 {auth.pendingSyncCount}개 있어요
+                    </AppText>
+                  )}
+                  {auth.syncError && (
+                    <AppText size={15} tone="warning" style={styles.body}>
+                      {auth.syncError}
+                    </AppText>
+                  )}
+                </View>
+                <WideButton
+                  label={busyAction === "retry" ? "저장하고 있어요" : "지금 다시 저장"}
                   disabled={busyAction !== null}
                   onPress={() => void handleRetrySync()}
-                  style={[styles.smallButton, { backgroundColor: colors["primary-fill"] }]}
-                >
-                  <AppText weight="semibold" size={12} tone="on-primary">
-                    {busyAction === "retry" ? "동기화 중..." : "지금 다시 보내기"}
-                  </AppText>
-                </Pressable>
+                />
               </View>
             )}
 
-            <View style={styles.actionRow}>
-              <Pressable
-                disabled={busyAction !== null}
-                onPress={() => void handleLogout()}
-                style={[styles.secondaryButton, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
-              >
-                <AppText weight="semibold" size={14}>
-                  {busyAction === "logout" ? "로그아웃 중..." : "로그아웃"}
-                </AppText>
-              </Pressable>
-              <Pressable
-                disabled={busyAction !== null}
-                onPress={handleDeleteAccount}
-                style={[styles.secondaryButton, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
-              >
-                <AppText weight="semibold" size={14} tone="critical">
-                  {busyAction === "delete" ? "처리 중..." : "계정 탈퇴"}
-                </AppText>
-              </Pressable>
-            </View>
+            <Row
+              title={busyAction === "logout" ? "로그아웃하고 있어요" : "로그아웃"}
+              detail="이 휴대폰의 기록은 지워지고 계정에는 남아요"
+              disabled={busyAction !== null}
+              onPress={() => void handleLogout()}
+            />
+            <Row
+              title={busyAction === "delete" ? "탈퇴하고 있어요" : "계정 탈퇴"}
+              detail="계정에 저장된 기록이 모두 지워져요"
+              critical
+              disabled={busyAction !== null}
+              onPress={handleDeleteAccount}
+            />
           </>
         ) : (
           <>
-            <AppText size={13} tone="ink-2" style={styles.body}>
+            <AppText size={15} tone="ink-2" style={styles.body}>
               {auth.serverConfigured
-                ? "로그인하면 여러 기기 동기화와 AI 예측을 쓸 수 있어요. 로그인하지 않아도 이 기기(SQLite)에 저장돼요."
-                : "지금은 기기 전용 모드예요. 모든 기록이 이 기기(SQLite)에 저장돼요. EXPO_PUBLIC_API_URL을 설정하면 로그인과 서버 동기화가 켜져요."}
+                ? "지금은 이 휴대폰에만 저장돼요. 로그인하면 다른 휴대폰에서도 같은 상자를 볼 수 있고, AI가 일정에 들 돈을 예상해요."
+                : "기록은 이 휴대폰에만 저장돼요."}
             </AppText>
-            <Link href="/auth" asChild>
-              <Pressable
-                style={StyleSheet.flatten([styles.primaryButton, { backgroundColor: colors["primary-fill"] }])}
-              >
-                <AppText weight="semibold" size={14} tone="on-primary">
-                  로그인 · 회원가입
-                </AppText>
-              </Pressable>
-            </Link>
+            {__DEV__ && !auth.serverConfigured && (
+              <AppText size={14} tone="muted">
+                개발 중에만 보여요: EXPO_PUBLIC_API_URL에 서버 주소를 넣으면 로그인할 수 있어요
+              </AppText>
+            )}
+            {auth.serverConfigured && <WideButton label="로그인" onPress={() => router.push("/auth")} />}
           </>
         )}
 
         {accountMessage && (
-          <AppText size={13} tone="critical">
+          <AppText weight="medium" size={15} tone="critical" accessibilityLiveRegion="polite">
             {accountMessage}
           </AppText>
         )}
-      </View>
+      </Section>
 
-      {/* 데이터 및 생활비 기준 */}
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-        <AppText weight="semibold" size={16}>
-          데이터 관리
-        </AppText>
-        <AppText size={13} tone="muted">
-          {hasDailyBaseline(dailyBaseline)
-            ? `하루 생활비 기준: 약 ${formatWon(dailyBaselineTotal(dailyBaseline))}/일 (기존 기록을 지우지 않고 바꿀 수 있어요)`
-            : "하루 생활비 기준이 아직 없어요. 설정하면 첫 주 예측이 안정돼요."}
-        </AppText>
-        <View style={styles.dataButtons}>
-          <Pressable
-            onPress={() => {
-              reopenOnboarding();
-              router.replace("/(tabs)");
-            }}
-            style={[styles.outlineButton, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
-          >
-            <AppText weight="medium" size={14}>
-              예산 · 생활비 기준 다시 설정
-            </AppText>
-          </Pressable>
-          <View style={styles.actionRow}>
-            <Pressable
-              onPress={handleResetToMock}
-              style={[styles.secondaryButton, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
-            >
-              <AppText weight="medium" size={13} tone="ink-2">
-                샘플 데이터
-              </AppText>
-            </Pressable>
-            <Pressable
-              onPress={handleStartFresh}
-              style={[styles.secondaryButton, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
-            >
-              <AppText weight="medium" size={13} tone="critical">
-                기록 비우기
-              </AppText>
-            </Pressable>
-          </View>
-        </View>
-      </View>
-      {/* 앱 정보 및 개인정보 처리방침 */}
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-        <AppText weight="semibold" size={16}>
-          앱 정보
-        </AppText>
-        <AppText size={13} tone="muted">
-          Planny v0.1.0 · 개인정보 수집·이용 및 계정 삭제 안내를 언제든 확인할 수 있어요.
-        </AppText>
-        <Pressable
+      <Section title="기록">
+        <Row
+          title="예산과 하루 생활비 다시 정하기"
+          detail={
+            hasDailyBaseline(dailyBaseline)
+              ? `지금은 하루 ${formatWon(dailyBaselineTotal(dailyBaseline))} 기준이에요. 적은 기록은 그대로 있어요`
+              : "하루 생활비를 고르면 기록이 적어도 예상이 덜 흔들려요"
+          }
           onPress={() => {
-            const base = (process.env.EXPO_PUBLIC_AI_URL ?? "").trim().replace(/\/+$/, "");
-            if (!base) {
-              Alert.alert(
-                "개인정보 처리방침",
-                "웹 주소(EXPO_PUBLIC_AI_URL)가 설정되면 /privacy 페이지로 바로 이동할 수 있어요.",
-              );
-              return;
-            }
-            void Linking.openURL(`${base}/privacy`).catch(() => {
-              Alert.alert("열기 실패", "브라우저에서 개인정보 처리방침 페이지를 열지 못했어요.");
-            });
+            reopenOnboarding();
+            router.replace("/(tabs)");
           }}
-          style={[styles.outlineButton, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
-        >
-          <AppText weight="medium" size={14}>
-            개인정보 처리방침 보기
-          </AppText>
-        </Pressable>
-      </View>
+        />
+        <Row title="샘플로 채우기" detail="지금 기록을 지우고 둘러보기용 기록을 넣어요" onPress={handleResetToMock} />
+        <Row
+          title="기록 모두 지우기"
+          detail={`지출 ${data.transactions.length}개와 일정 ${data.events.length}개를 지워요`}
+          critical
+          onPress={handleStartFresh}
+        />
+      </Section>
+
+      <Section title="앱 정보">
+        <Row title="개인정보 처리방침" detail="무엇을 저장하고 어떻게 지우는지 볼 수 있어요" onPress={openPrivacy} />
+        <AppText size={14} tone="muted">
+          Planny v0.1.0
+        </AppText>
+      </Section>
     </FormScreen>
   );
 }
 
+function creditDetail({ dailyPredictRemaining, resetDate }: MobileAiCreditSummary): string {
+  const today = `오늘 일정 예상은 ${dailyPredictRemaining}번 더 할 수 있어요`;
+  return isSupportedDate(resetDate) ? `${today}. ${formatDateKo(resetDate, false)}에 다시 채워져요` : today;
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <AppText weight="bold" size={18}>
+        {title}
+      </AppText>
+      {children}
+    </View>
+  );
+}
+
+function Row({
+  title,
+  detail,
+  critical = false,
+  disabled = false,
+  onPress,
+}: {
+  title: string;
+  detail: string;
+  critical?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => [styles.row, (pressed || disabled) && styles.dimmed]}
+    >
+      <View style={styles.rowText}>
+        <AppText weight="medium" size={16} tone={critical ? "critical" : "ink"}>
+          {title}
+        </AppText>
+        <AppText size={14} tone="muted" style={styles.detail}>
+          {detail}
+        </AppText>
+      </View>
+      <Ionicons name="chevron-forward" size={17} color={colors.muted} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: 18,
-    paddingBottom: 36,
-    gap: 14,
-  },
-  card: {
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 16,
-    gap: 12,
-  },
-  field: {
-    gap: 6,
-  },
-  input: {
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    fontFamily: FONTS.regular,
-    fontSize: 15,
-  },
-  presetRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginTop: 2,
-  },
-  presetChip: {
-    borderRadius: 999,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-  },
-  accountInfo: {
-    gap: 2,
-  },
-  syncBanner: {
-    borderRadius: 12,
-    padding: 12,
-    gap: 8,
-  },
-  creditRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  smallButton: {
-    alignSelf: "flex-start",
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  actionRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  primaryButton: {
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  secondaryButton: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingVertical: 11,
-    alignItems: "center",
-  },
-  outlineButton: {
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingVertical: 11,
-    alignItems: "center",
-  },
-  dataButtons: {
-    gap: 8,
-  },
-  body: {
-    lineHeight: 20,
-  },
-  segment: {
-    flexDirection: "row",
-    borderRadius: 12,
-    padding: 4,
-    gap: 4,
-  },
-  segmentItem: {
-    flex: 1,
-    borderRadius: 9,
-    paddingVertical: 10,
-    alignItems: "center",
-  },
+  content: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 36, gap: 34 },
+  title: { lineHeight: 36, marginBottom: -18 },
+  fields: { gap: 16 },
+  section: { gap: 14 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  notice: { borderRadius: 10, padding: 16, gap: 12 },
+  body: { lineHeight: 22 },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 },
+  rowText: { flex: 1, gap: 1 },
+  detail: { lineHeight: 20 },
+  dimmed: { opacity: 0.6 },
 });
