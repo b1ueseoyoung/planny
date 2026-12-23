@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAppData } from "@/lib/store";
 import { CATEGORY_LABEL } from "@planny/core/categories";
 import {
@@ -10,6 +10,7 @@ import {
   buildNarrativeSummary,
   buildPredictionAccuracy,
 } from "@planny/core/insights";
+import type { AiCreditSummary } from "@/lib/api/ai-credits";
 import type { InsightsAiResponse } from "@/lib/insights-ai";
 import { Card } from "@/components/ui/Card";
 import { SummaryCard } from "./SummaryCard";
@@ -30,11 +31,28 @@ const PERIOD_OPTIONS: { value: PeriodMode; label: string }[] = [
 ];
 
 export function InsightsView() {
-  const { data, today, monthlyBudgets } = useAppData();
+  const { data, today, monthlyBudgets, auth } = useAppData();
   const [mode, setMode] = useState<PeriodMode>(30);
   const [coachingByDays, setCoachingByDays] = useState<Record<number, { summary: string; source: "ai" | "rules" }>>({});
   const [aiNoticeByDays, setAiNoticeByDays] = useState<Record<number, string | null>>({});
   const [aiLoading, setAiLoading] = useState(false);
+  const [credits, setCredits] = useState<AiCreditSummary | null>(null);
+
+  const canCallServerAi = auth.authenticated || (!auth.loading && !auth.serverConfigured);
+
+  useEffect(() => {
+    if (!auth.authenticated) return;
+    let active = true;
+    fetch("/api/ai/credits", { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<AiCreditSummary>) : null))
+      .then((summary) => {
+        if (active && summary) setCredits(summary);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [auth.authenticated]);
 
   const days = mode === 90 ? 90 : 30;
   const report = useMemo(() => buildInsights(data, today, days), [data, today, days]);
@@ -45,6 +63,15 @@ export function InsightsView() {
 
   async function requestAiCoaching() {
     if (aiLoading || !narrative) return;
+    if (!canCallServerAi) {
+      setCoachingByDays((prev) => ({ ...prev, [days]: { summary: narrative, source: "rules" } }));
+      setAiNoticeByDays((prev) => ({
+        ...prev,
+        [days]: "로그인하지 않은 상태라 서버 전송 없이 기기 안에서 규칙 요약을 보여드려요",
+      }));
+      return;
+    }
+
     setAiLoading(true);
     try {
       const res = await fetch("/api/insights/summary", {
@@ -66,7 +93,8 @@ export function InsightsView() {
         }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as InsightsAiResponse;
+      const json = (await res.json()) as InsightsAiResponse & { credits?: AiCreditSummary };
+      if (json.credits) setCredits(json.credits);
       setCoachingByDays((prev) => ({ ...prev, [days]: { summary: json.summary, source: json.source } }));
       setAiNoticeByDays((prev) => ({ ...prev, [days]: json.notice }));
     } catch {
@@ -123,6 +151,7 @@ export function InsightsView() {
             aiCoaching={coachingByDays[days] ?? null}
             aiLoading={aiLoading}
             aiNotice={aiNoticeByDays[days] ?? null}
+            aiCredits={auth.authenticated ? credits : null}
             onRequestAiCoaching={requestAiCoaching}
           />
           <MonthlyTrendCard points={trend} />

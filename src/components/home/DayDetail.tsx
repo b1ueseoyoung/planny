@@ -17,7 +17,7 @@ import { ExpenseForm } from "./ExpenseForm";
 
 /** 캘린더에서 고른 날의 일정과 지출 내역 */
 export function DayDetail({ date }: { date: ISODate }) {
-  const { data, today, fixedExpenses, addTransaction, importTransactions, updateTransaction, removeTransaction } =
+  const { data, today, fixedExpenses, dailyBaseline, addTransaction, importTransactions, updateTransaction, removeTransaction } =
     useAppData();
   const [addingExpense, setAddingExpense] = useState(false);
   const [pastingExpense, setPastingExpense] = useState(false);
@@ -27,7 +27,7 @@ export function DayDetail({ date }: { date: ISODate }) {
   const transactions = data.transactions.filter((t) => t.date === date);
   const dayTotal = transactions.reduce((sum, t) => sum + t.amount, 0);
   const isFuture = date > today;
-  const routine = isFuture ? routineDailyTotal(data, today, fixedExpenses) : 0;
+  const routine = isFuture ? routineDailyTotal(data, today, fixedExpenses, dailyBaseline) : 0;
   const dueFixed = date >= today ? fixedExpensesInRange(fixedExpenses, date, date).map((item) => item.expense) : [];
 
   return (
@@ -302,16 +302,37 @@ function ExpensePastePanel({
   onImport: (items: ParsedExpenseItem[]) => void;
   onCancel: () => void;
 }) {
+  const { auth } = useAppData();
   const [text, setText] = useState("");
   const [items, setItems] = useState<ParsedExpenseItem[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const canCallServerAi = auth.authenticated || (!auth.loading && !auth.serverConfigured);
+
   async function extract() {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
-    setLoading(true);
     setStatus(null);
+
+    // 1) 기기 안에서 규칙 파서를 먼저 실행해 불필요한 서버·AI 호출을 막는다
+    const local = parseExpenseText(trimmed, defaultDate, events);
+    if (local.items.length > 0 || !canCallServerAi) {
+      setItems(local.items);
+      if (local.items.length === 0) {
+        setStatus(
+          local.skippedCancelled > 0
+            ? `취소·환불 내역 ${local.skippedCancelled}건만 있어 건너뛰었어요`
+            : "금액과 사용처를 찾지 못했어요. 예: '신한카드 승인 15,800원 스타벅스'",
+        );
+      } else if (local.skippedCancelled > 0) {
+        setStatus(`${local.items.length}건을 찾았어요 (취소 내역 ${local.skippedCancelled}건 제외)`);
+      }
+      return;
+    }
+
+    // 2) 로그인 상태에서 규칙으로 못 찾은 문자만 AI 보조 추출을 시도한다
+    setLoading(true);
     try {
       const res = await fetch("/api/parse-expense", {
         method: "POST",
@@ -341,11 +362,8 @@ function ExpensePastePanel({
         setStatus(`${json.items.length}건을 찾았어요 (취소 내역 ${json.skippedCancelled}건 제외)`);
       }
     } catch {
-      const local = parseExpenseText(trimmed, defaultDate, events);
       setItems(local.items);
-      if (local.items.length === 0) {
-        setStatus("금액과 사용처를 찾지 못했어요. 날짜·금액·사용처가 포함되게 붙여넣어 주세요");
-      }
+      setStatus("금액과 사용처를 찾지 못했어요. 날짜·금액·사용처가 포함되게 붙여넣어 주세요");
     } finally {
       setLoading(false);
     }

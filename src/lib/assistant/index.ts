@@ -56,12 +56,15 @@ export async function respondToChat(req: ChatRequest, options: AiOptions = {}): 
     };
   }
 
-  if (options.allowAi && !options.allowAi()) {
+  if (options.allowAi && !(await options.allowAi())) {
     return {
       reply: computed.reply,
       intent: computed.intent,
       source: "rules",
-      notice: options.deniedNotice ?? "AI 사용 한도를 넘어 규칙 분석으로 답했어요. 계산 결과는 동일하게 정확해요",
+      notice:
+        options.getDeniedNotice?.() ??
+        options.deniedNotice ??
+        "AI 사용 한도를 넘어 규칙 분석으로 답했어요. 계산 결과는 동일하게 정확해요",
       links: computed.links,
       followUps: computed.followUps,
     };
@@ -84,6 +87,7 @@ export async function respondToChat(req: ChatRequest, options: AiOptions = {}): 
     };
   } catch (error) {
     logAiFailure("chat", error);
+    await options.onAiFailed?.();
     return {
       reply: computed.reply,
       intent: computed.intent,
