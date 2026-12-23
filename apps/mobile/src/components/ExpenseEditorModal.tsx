@@ -1,21 +1,20 @@
-// 지출 기록 추가·수정·삭제 모달 (홈 날짜 상세 & 일정 상세에서 공통 사용).
-
+// 쓴 돈을 적고 고치고 지우는 창. 홈, 하루 보기, 일정 상세가 함께 쓴다.
 import { CATEGORY_LABEL } from "@planny/core/categories";
-import { addDays, formatDateKo, isSupportedDate } from "@planny/core/date";
+import { dayLineKo, isSupportedDate } from "@planny/core/date";
+import { objectForSpend } from "@planny/core/month-box";
 import { CATEGORIES, type Category, type ISODate, type Transaction } from "@planny/core/types";
+import { useAppData } from "@planny/store";
 import { useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ObjectImage } from "@/box/ObjectImage";
+import { AmountInput } from "@/components/AmountInput";
 import { AppText } from "@/components/AppText";
+import { DateStepper } from "@/components/DateStepper";
+import { Field, Input, WideButton } from "@/components/form";
 import { useAppTheme } from "@/theme/ThemeProvider";
-import { FONTS } from "@/theme/typography";
+import { BOTTOM_INSET } from "@/theme/insets";
+
+const MAX_AMOUNT = 100_000_000;
 
 export interface ExpenseDraft {
   date: ISODate;
@@ -54,6 +53,7 @@ function ExpenseEditorForm({
   onSave,
   onDelete,
 }: ExpenseEditorModalProps) {
+  const { today } = useAppData();
   const { colors } = useAppTheme();
   const [date, setDate] = useState<ISODate>(() => (editing ? editing.date : defaultDate));
   const [merchant, setMerchant] = useState(() => (editing ? editing.merchant : ""));
@@ -63,17 +63,21 @@ function ExpenseEditorForm({
 
   const handleSave = () => {
     const cleanMerchant = merchant.trim();
-    const amount = Math.round(Number(amountText.replace(/[^0-9]/g, "")) || 0);
-    if (!isSupportedDate(date)) {
-      setError("날짜를 YYYY-MM-DD 형식으로 입력해 주세요.");
+    const amount = Number(amountText) || 0;
+    if (amount <= 0) {
+      setError("얼마 썼는지 적어 주세요");
+      return;
+    }
+    if (amount > MAX_AMOUNT) {
+      setError("금액은 1억 원까지 적을 수 있어요");
       return;
     }
     if (!cleanMerchant) {
-      setError("어디서 썼는지 입력해 주세요.");
+      setError("어디서 썼는지 적어 주세요");
       return;
     }
-    if (amount <= 0 || amount > 100_000_000) {
-      setError("금액은 1원 이상 1억 원 이하로 입력해 주세요.");
+    if (!isSupportedDate(date)) {
+      setError("날짜는 2026-12-26처럼 적어 주세요");
       return;
     }
     onSave({
@@ -87,237 +91,148 @@ function ExpenseEditorForm({
   };
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.backdrop, { backgroundColor: "rgba(0, 0, 0, 0.6)" }]}
-      behavior="padding"
-    >
-      <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+    <KeyboardAvoidingView style={styles.backdrop} behavior="padding">
+      <View style={[styles.sheet, { backgroundColor: colors.surface }]}>
         <View style={styles.header}>
-          <AppText weight="bold" size={18}>
-            {editing ? "지출 수정" : "지출 기록 추가"}
+          <AppText weight="bold" size={24} style={styles.title}>
+            {editing ? "쓴 돈 고치기" : "얼마 썼어요?"}
           </AppText>
-          <Pressable onPress={onClose} hitSlop={8}>
-            <AppText weight="medium" size={14} tone="muted">
+          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button">
+            <AppText weight="bold" size={15} tone="primary">
               닫기
             </AppText>
           </Pressable>
         </View>
 
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
-            <View style={styles.field}>
-              <AppText weight="medium" size={13} tone="ink-2">
-                날짜 {isSupportedDate(date) ? `· ${formatDateKo(date)}` : ""}
-              </AppText>
-              <View style={styles.dateRow}>
-                <Pressable
-                  onPress={() => isSupportedDate(date) && setDate(addDays(date, -1))}
-                  style={[styles.stepBtn, { backgroundColor: colors["surface-2"] }]}
-                >
-                  <AppText weight="semibold" size={13} tone="ink-2">
-                    -1일
-                  </AppText>
-                </Pressable>
-                <TextInput
-                  value={date}
-                  onChangeText={setDate}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor={colors.muted}
-                  autoCapitalize="none"
-                  style={[
-                    styles.input,
-                    styles.dateInput,
-                    { backgroundColor: colors["surface-2"], borderColor: colors.line, color: colors.ink },
-                  ]}
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.form}
+        >
+          <View style={styles.hero}>
+            <ObjectImage object={objectForSpend(category, merchant)} size={92} />
+            <AmountInput
+              value={amountText}
+              onChangeValue={(digits) => {
+                setError(null);
+                setAmountText(digits);
+              }}
+              accessibilityLabel="쓴 금액"
+              style={styles.flex}
+            />
+          </View>
+
+          <Field label="어디서 썼어요?">
+            <Input
+              value={merchant}
+              onChangeText={(text) => {
+                setError(null);
+                setMerchant(text);
+              }}
+              placeholder="예: 스타벅스, 성수 파스타"
+              accessibilityLabel="쓴 곳"
+              maxLength={60}
+            />
+          </Field>
+
+          <Field label="무엇에 썼어요?">
+            <View style={styles.categories}>
+              {CATEGORIES.map((item) => (
+                <CategoryChoice
+                  key={item}
+                  category={item}
+                  active={category === item}
+                  onPress={() => setCategory(item)}
                 />
-                <Pressable
-                  onPress={() => isSupportedDate(date) && setDate(addDays(date, 1))}
-                  style={[styles.stepBtn, { backgroundColor: colors["surface-2"] }]}
-                >
-                  <AppText weight="semibold" size={13} tone="ink-2">
-                    +1일
-                  </AppText>
-                </Pressable>
-              </View>
+              ))}
             </View>
+          </Field>
 
-            <View style={styles.field}>
-              <AppText weight="medium" size={13} tone="ink-2">
-                내역 (가맹점)
-              </AppText>
-              <TextInput
-                value={merchant}
-                onChangeText={setMerchant}
-                placeholder="예: 성수 파스타, 스타벅스"
-                placeholderTextColor={colors.muted}
-                maxLength={60}
-                style={[
-                  styles.input,
-                  { backgroundColor: colors["surface-2"], borderColor: colors.line, color: colors.ink },
-                ]}
-              />
-            </View>
+          <Field label={isSupportedDate(date) ? `언제 썼어요? ${dayLineKo(date, today)}` : "언제 썼어요?"}>
+            <DateStepper
+              value={date}
+              onChange={(next) => {
+                setError(null);
+                setDate(next);
+              }}
+              label="쓴 날짜"
+            />
+          </Field>
+        </ScrollView>
 
-            <View style={styles.field}>
-              <AppText weight="medium" size={13} tone="ink-2">
-                금액 (원)
-              </AppText>
-              <TextInput
-                value={amountText}
-                onChangeText={(t) => setAmountText(t.replace(/[^0-9]/g, ""))}
-                placeholder="15000"
-                placeholderTextColor={colors.muted}
-                keyboardType="number-pad"
-                style={[
-                  styles.input,
-                  { backgroundColor: colors["surface-2"], borderColor: colors.line, color: colors.ink },
-                ]}
-              />
-            </View>
-
-            <View style={styles.field}>
-              <AppText weight="medium" size={13} tone="ink-2">
-                카테고리
-              </AppText>
-              <View style={styles.chipWrap}>
-                {CATEGORIES.map((cat) => {
-                  const active = category === cat;
-                  return (
-                    <Pressable
-                      key={cat}
-                      onPress={() => setCategory(cat)}
-                      style={[
-                        styles.chip,
-                        {
-                          backgroundColor: active ? colors["primary-fill"] : colors["surface-2"],
-                        },
-                      ]}
-                    >
-                      <AppText
-                        weight={active ? "semibold" : "medium"}
-                        size={12}
-                        tone={active ? "on-primary" : "ink-2"}
-                      >
-                        {CATEGORY_LABEL[cat]}
-                      </AppText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {error && (
-              <AppText size={13} tone="critical">
-                {error}
-              </AppText>
-            )}
-
-            <View style={styles.buttonRow}>
-              {editing && onDelete && (
-                <Pressable
-                  onPress={() => {
-                    onDelete(editing.id);
-                    onClose();
-                  }}
-                  style={[
-                    styles.deleteBtn,
-                    { backgroundColor: colors["surface-2"], borderColor: colors.line },
-                  ]}
-                >
-                  <AppText weight="semibold" size={14} tone="critical">
-                    삭제
-                  </AppText>
-                </Pressable>
-              )}
-              <Pressable
-                onPress={handleSave}
-                style={[styles.saveBtn, { backgroundColor: colors["primary-fill"] }]}
-              >
-                <AppText weight="semibold" size={15} tone="on-primary">
-                  {editing ? "수정 저장" : "지출 저장"}
-                </AppText>
-              </Pressable>
-            </View>
-          </ScrollView>
+        {error && (
+          <AppText weight="medium" size={15} tone="critical" accessibilityLiveRegion="polite">
+            {error}
+          </AppText>
+        )}
+        <View style={styles.buttons}>
+          {editing && onDelete && (
+            <WideButton
+              label="지우기"
+              kind="sub"
+              onPress={() => {
+                onDelete(editing.id);
+                onClose();
+              }}
+              style={styles.delete}
+            />
+          )}
+          <WideButton label={editing ? "바꾼 내용 저장" : "상자에 넣기"} onPress={handleSave} style={styles.flex} />
         </View>
-      </KeyboardAvoidingView>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+function CategoryChoice({
+  category,
+  active,
+  onPress,
+}: {
+  category: Category;
+  active: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      style={[styles.category, active && { backgroundColor: colors["primary-fill"] }]}
+    >
+      <ObjectImage object={objectForSpend(category, "")} size={40} />
+      <AppText
+        weight={active ? "bold" : "medium"}
+        size={13}
+        tone={active ? "on-primary" : "ink-2"}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
+        {CATEGORY_LABEL[category]}
+      </AppText>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
+  flex: { flex: 1 },
+  backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0, 0, 0, 0.6)" },
   sheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderWidth: 1,
-    maxHeight: "88%",
-    paddingTop: 18,
-    paddingHorizontal: 20,
-    paddingBottom: 28,
-    gap: 14,
+    maxHeight: "92%",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingTop: 20,
+    paddingHorizontal: 22,
+    paddingBottom: BOTTOM_INSET + 14,
+    gap: 12,
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  form: {
-    gap: 14,
-    paddingBottom: 8,
-  },
-  field: {
-    gap: 6,
-  },
-  dateRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  stepBtn: {
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-  },
-  dateInput: {
-    flex: 1,
-    textAlign: "center",
-  },
-  input: {
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    fontFamily: FONTS.regular,
-    fontSize: 15,
-  },
-  chipWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  chip: {
-    borderRadius: 999,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-  },
-  buttonRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 4,
-  },
-  deleteBtn: {
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 18,
-    paddingVertical: 13,
-    alignItems: "center",
-  },
-  saveBtn: {
-    flex: 1,
-    borderRadius: 12,
-    paddingVertical: 13,
-    alignItems: "center",
-  },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  title: { lineHeight: 32 },
+  form: { gap: 16, paddingBottom: 4 },
+  hero: { flexDirection: "row", alignItems: "center", gap: 14 },
+  categories: { flexDirection: "row", flexWrap: "wrap", rowGap: 4 },
+  category: { width: "25%", alignItems: "center", gap: 3, borderRadius: 10, paddingVertical: 7, paddingHorizontal: 4 },
+  buttons: { flexDirection: "row", gap: 10 },
+  delete: { paddingHorizontal: 22 },
 });
