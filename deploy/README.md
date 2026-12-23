@@ -53,7 +53,7 @@ cd server && ./gradlew -q generateJwtKey
 - `POSTGRES_PASSWORD`
 - `PLANNY_JWT_KEYS` (한 줄 JSON)
 - `PLANNY_AUTH_RATE_LIMIT_BFF_SECRET` (Compose가 Next와 Spring 양쪽에 자동 주입)
-- `GEMINI_API_KEY` 또는 `ANTHROPIC_API_KEY`
+- `OPENAI_API_KEY` (+ 선택 `OPENAI_MODEL`, 기본 `gpt-6-luna`), `GEMINI_API_KEY` 또는 `ANTHROPIC_API_KEY` (유료 키는 제공자 콘솔에서 월간 지출 상한을 함께 설정하세요)
 
 ---
 

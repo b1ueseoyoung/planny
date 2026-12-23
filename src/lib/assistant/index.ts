@@ -7,7 +7,7 @@ import { buildHistorySummary } from "@planny/core/history";
 import { getPredictStatus, predictEvent, type AiOptions } from "../predict";
 import { logAiFailure } from "../api/log-ai-error";
 import { answerQuestion, buildCreateEventAnswer, extractCreateEventText } from "@planny/core/assistant/engine";
-import { polishWithClaude, polishWithGemini } from "./llm";
+import { polishWithClaude, polishWithGemini, polishWithOpenAi } from "./llm";
 import type { ChatRequest, ChatResponse } from "@planny/core/assistant/types";
 
 export async function respondToChat(req: ChatRequest, options: AiOptions = {}): Promise<ChatResponse> {
@@ -60,7 +60,7 @@ export async function respondToChat(req: ChatRequest, options: AiOptions = {}): 
       reply: computed.reply,
       intent: computed.intent,
       source: "rules",
-      notice: "AI 사용 한도를 넘어 규칙 분석으로 답했어요. 계산 결과는 동일하게 정확해요",
+      notice: options.deniedNotice ?? "AI 사용 한도를 넘어 규칙 분석으로 답했어요. 계산 결과는 동일하게 정확해요",
       links: computed.links,
       followUps: computed.followUps,
     };
@@ -68,9 +68,11 @@ export async function respondToChat(req: ChatRequest, options: AiOptions = {}): 
 
   try {
     const polished =
-      activeProvider === "gemini"
-        ? await polishWithGemini(req.question, computed, req.history)
-        : await polishWithClaude(req.question, computed, req.history);
+      activeProvider === "openai"
+        ? await polishWithOpenAi(req.question, computed, req.history)
+        : activeProvider === "gemini"
+          ? await polishWithGemini(req.question, computed, req.history)
+          : await polishWithClaude(req.question, computed, req.history);
     return {
       reply: polished,
       intent: computed.intent,

@@ -48,7 +48,7 @@ export default function PrivacyPage() {
           <h2 className="text-base font-semibold text-ink">3. AI 예측 기능과 외부 전송 범위</h2>
           <p>
             로그인한 사용자가 일정 예상 지출 AI 예측 기능을 실행할 때, 입력한 일정 문장과 날짜 등 예측에 필요한
-            최소 내용만 Planny 서버를 거쳐 외부 AI 모델 제공자(Google Gemini 또는 Anthropic Claude API)로
+            최소 내용만 Planny 서버를 거쳐 외부 AI 모델 제공자(OpenAI, Google Gemini 또는 Anthropic Claude API)로
             전달될 수 있습니다.
           </p>
           <ul className="list-disc space-y-1 pl-5">

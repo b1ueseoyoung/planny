@@ -1,6 +1,7 @@
 // POST /api/insights/summary — 집계된 소비 지표만 받아 AI 한 줄 코칭을 생성한다.
 import { readJsonBody } from "@/lib/api/read-json";
 import { aiAllowanceFor } from "@/lib/api/rate-limit";
+import { verifyAiRequestAuth } from "@/lib/api/verify-access-token";
 import {
   generateAiInsightsSummary,
   MAX_INSIGHTS_BODY_BYTES,
@@ -18,5 +19,14 @@ export async function POST(request: Request) {
     return Response.json({ error: "요청 형식이 올바르지 않아요", details: parsed.errors }, { status: 400 });
   }
 
-  return Response.json(await generateAiInsightsSummary(parsed.data, { allowAi: aiAllowanceFor(request) }));
+  const auth = await verifyAiRequestAuth(request);
+  const aiOptions =
+    auth.status === "unauthenticated"
+      ? {
+          allowAi: () => false,
+          deniedNotice: "로그인하면 AI 코칭 요약을 받을 수 있어요. 지금은 규칙 요약을 보여드려요",
+        }
+      : { allowAi: aiAllowanceFor(request) };
+
+  return Response.json(await generateAiInsightsSummary(parsed.data, aiOptions));
 }

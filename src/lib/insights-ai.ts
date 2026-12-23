@@ -3,6 +3,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { GoogleGenAI } from "@google/genai";
 import * as z from "zod/v4";
+import { callOpenAiText } from "./ai/openai";
 import { getPredictStatus } from "./predict";
 import { logAiFailure } from "./api/log-ai-error";
 
@@ -70,14 +71,15 @@ function buildInsightsPrompt(req: InsightsAiRequest): string {
 
 export async function generateAiInsightsSummary(
   req: InsightsAiRequest,
-  options: { allowAi?: () => boolean } = {},
+  options: { allowAi?: () => boolean; deniedNotice?: string } = {},
 ): Promise<InsightsAiResponse> {
   const { activeProvider } = getPredictStatus();
   if (activeProvider === "rules") {
     return {
       summary: req.fallbackNarrative,
       source: "rules",
-      notice: "AI 키가 없어 규칙 요약을 보여드려요. .env.local에 GEMINI_API_KEY를 넣으면 AI 코칭을 받을 수 있어요",
+      notice:
+        "AI 키가 없어 규칙 요약을 보여드려요. .env.local에 OPENAI_API_KEY 또는 GEMINI_API_KEY를 넣으면 AI 코칭을 받을 수 있어요",
     };
   }
 
@@ -85,13 +87,27 @@ export async function generateAiInsightsSummary(
     return {
       summary: req.fallbackNarrative,
       source: "rules",
-      notice: "AI 사용 한도를 넘어 규칙 요약을 보여드려요",
+      notice: options.deniedNotice ?? "AI 사용 한도를 넘어 규칙 요약을 보여드려요",
     };
   }
 
   const prompt = buildInsightsPrompt(req);
 
   try {
+    if (activeProvider === "openai") {
+      const text = await callOpenAiText({
+        system: INSIGHTS_SYSTEM_PROMPT,
+        prompt,
+        maxCompletionTokens: 280,
+        temperature: 0.35,
+        timeoutMs: TIMEOUT_MS,
+      });
+      if (text.length >= 10) {
+        return { summary: text.slice(0, 500), source: "ai", notice: null };
+      }
+      throw new Error("OpenAI 코칭 응답이 비어 있어요");
+    }
+
     if (activeProvider === "gemini") {
       const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
       const chosen = process.env.GEMINI_MODEL?.trim();

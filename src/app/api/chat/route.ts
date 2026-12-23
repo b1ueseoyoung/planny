@@ -2,6 +2,7 @@
 import { readJsonBody } from "@/lib/api/read-json";
 import { respondToChat } from "@/lib/assistant";
 import { aiAllowanceFor } from "@/lib/api/rate-limit";
+import { verifyAiRequestAuth } from "@/lib/api/verify-access-token";
 import { MAX_CHAT_BODY_BYTES, parseChatRequest } from "@/lib/assistant/request";
 
 export async function POST(request: Request) {
@@ -15,5 +16,14 @@ export async function POST(request: Request) {
     return Response.json({ error: "요청 형식이 올바르지 않아요", details: parsed.errors }, { status: 400 });
   }
 
-  return Response.json(await respondToChat(parsed.data, { allowAi: aiAllowanceFor(request) }));
+  const auth = await verifyAiRequestAuth(request);
+  const aiOptions =
+    auth.status === "unauthenticated"
+      ? {
+          allowAi: () => false,
+          deniedNotice: "로그인하면 AI 답변을 받을 수 있어요. 지금은 규칙 분석으로 답했어요",
+        }
+      : { allowAi: aiAllowanceFor(request) };
+
+  return Response.json(await respondToChat(parsed.data, aiOptions));
 }
