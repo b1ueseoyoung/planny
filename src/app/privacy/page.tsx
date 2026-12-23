@@ -38,6 +38,11 @@ export default function PrivacyPage() {
               <strong className="text-ink">AI 기능 사용량 관리(로그인 계정):</strong> 공정한 서비스 이용과
               월간 AI 크레딧·일일 호출 한도 관리를 위해 AI 기능 종류, 차감 크레딧, 사용 일시를 서버 DB에 기록합니다.
             </li>
+            <li>
+              <strong className="text-ink">보안 기록:</strong> 계정 도용을 막기 위해 가입, 로그인 성공과 실패, 로그인
+              차단처럼 계정 보안과 관련된 일이 일어난 시각과 접속 주소(IP)를 서버 DB에 기록합니다. IPv6 주소는
+              앞부분(/64)만 남깁니다.
+            </li>
           </ul>
         </section>
 
@@ -90,6 +95,10 @@ export default function PrivacyPage() {
             삭제됩니다.
           </p>
           <ul className="list-disc space-y-1 pl-5">
+            <li>
+              <strong className="text-ink">보안 기록:</strong> 접속 주소가 든 보안 기록은 90일 동안 보관한 뒤
+              삭제하며, 그 전에 탈퇴하면 계정과 연결된 기록을 바로 삭제합니다.
+            </li>
             <li>
               <strong className="text-ink">계정 탈퇴 방법:</strong> 웹 또는 모바일 앱의{" "}
               <Link href="/settings" className="font-medium text-primary underline underline-offset-2">
