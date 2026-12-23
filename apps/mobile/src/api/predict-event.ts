@@ -6,6 +6,7 @@ import { mockPredict } from "@planny/core/predict/mock";
 import type { PredictRequest, PredictResponse } from "@planny/core/types";
 import type { FetchLike, SingleFlightRefresher } from "../auth/token-refresher";
 import type { SecureTokenStore } from "../auth/token-store";
+import { timedFetch } from "./fetch-with-timeout";
 import { normalizeApiBaseUrl } from "./mobile-api";
 
 export interface MobilePredictorOptions {
@@ -37,7 +38,7 @@ function localRuleResponse(req: PredictRequest, notice: string): PredictResponse
 export function createMobilePredictor(options: MobilePredictorOptions) {
   const aiBaseUrl = normalizeApiBaseUrl(options.aiBaseUrl);
   const { tokenStore, refresher = null } = options;
-  const doFetch: FetchLike = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+  const doFetch: FetchLike = options.fetchImpl ?? timedFetch;
 
   async function callAi(req: PredictRequest, accessToken: string): Promise<Response> {
     return doFetch(`${aiBaseUrl}/api/predict`, {
