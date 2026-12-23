@@ -30,6 +30,7 @@ import type {
   Transaction,
 } from "@planny/core/types";
 import type { ApiFailure, AppPlatform, AuthUser, KeyValueStorage, UserPreferences } from "@planny/core/platform";
+import { normalizeDailyBaseline, type DailyBaseline } from "@planny/core/daily-baseline";
 import { isServerId } from "@planny/core/server-payload";
 import { createMockData } from "@planny/core/mock-data";
 import { todayISO } from "@planny/core/date";
@@ -50,6 +51,7 @@ const FIXED_EXPENSES_KEY = "planny:fixed-expenses:v1";
 const MONTHLY_GOALS_KEY = "planny:monthly-goals:v1";
 const MONTHLY_BUDGETS_KEY = "planny:monthly-budgets:v1";
 const EXCLUDED_CATEGORIES_KEY = "planny:excluded-categories:v1";
+const DAILY_BASELINE_KEY = "planny:daily-baseline:v1";
 const ONBOARDED_KEY = "planny:onboarded:v1";
 const SYNC_QUEUE_KEY = "planny:sync-queue:v1";
 const LOGOUT_UNSAVED_MESSAGE =
@@ -130,10 +132,20 @@ export type NewFixedExpenseInput = Omit<FixedExpense, "id">;
 export type UpdateFixedExpensePatch = Partial<Omit<FixedExpense, "id">>;
 
 export interface OnboardingOptions {
-  mode: "sample" | "fresh";
+  /**
+   * - "sample": 샘플 데이터로 둘러보기
+   * - "fresh": 새 빈 상자로 시작 (비로그인 첫 시작 전용; 로그인 중에는 기존 서버 데이터 보호를 위해 update로 처리)
+   * - "update": 기존 거래·일정·설정은 그대로 두고 이름·예산·생활비 시작값·첫 일정만 반영
+   */
+  mode: "sample" | "fresh" | "update";
   userName?: string;
   budget?: number;
   transactions?: NewTransactionInput[];
+  dailyBaseline?: DailyBaseline;
+  firstEvent?: {
+    prediction: EventPrediction;
+    source: PredictionSource;
+  } | null;
 }
 
 export interface AuthActionResult {
@@ -164,7 +176,10 @@ interface AppDataContextValue {
   savedGoals: MonthlyGoals;
   monthlyBudgets: MonthlyBudgets;
   excludedCategories: Category[];
+  dailyBaseline: DailyBaseline;
   onboarded: boolean;
+  /** 설정의 '처음 안내 다시 보기' 등으로 이미 쓰던 사용자가 다시 열었는지 */
+  onboardingReopened: boolean;
   auth: AuthState;
   addEvent: (prediction: EventPrediction, source: PredictionSource) => CalendarEvent;
   /** id로 일정을 찾는다. 서버에 저장되면서 id가 바뀐 일정은 addEvent가 돌려준 임시 id로도 찾는다 */
@@ -180,6 +195,7 @@ interface AppDataContextValue {
   setMonthBudget: (month: MonthKey, budget: number) => void;
   clearMonthBudget: (month: MonthKey) => void;
   toggleExcludedCategory: (category: Category) => void;
+  setDailyBaseline: (baseline: DailyBaseline) => void;
   setUserName: (name: string) => void;
   addFixedExpense: (input: NewFixedExpenseInput) => FixedExpense;
   updateFixedExpense: (id: string, patch: UpdateFixedExpensePatch) => void;
@@ -189,6 +205,7 @@ interface AppDataContextValue {
   saveMonthGoal: (month: MonthKey, adjustments: Adjustments) => void;
   clearMonthGoal: (month: MonthKey) => void;
   completeOnboarding: (options: OnboardingOptions) => void;
+  dismissOnboarding: () => void;
   startFresh: () => void;
   reopenOnboarding: () => void;
   /** 저장된 데이터를 지우고 샘플 데이터로 다시 시작 */
@@ -282,6 +299,16 @@ function loadSyncQueue(storage: KeyValueStorage): QueuedEntry[] {
   }
 }
 
+function loadDailyBaseline(storage: KeyValueStorage): DailyBaseline {
+  try {
+    const raw = storage.getItem(DAILY_BASELINE_KEY);
+    if (raw) return normalizeDailyBaseline(JSON.parse(raw));
+  } catch {
+    // 무시
+  }
+  return {};
+}
+
 /** platform은 앱이 떠 있는 동안 바뀌지 않는 값이어야 한다. 바뀌면 세션 확인부터 다시 한다 */
 export function AppDataStoreProvider({ platform, children }: { platform: AppPlatform; children?: ReactNode }) {
   const { storage, api, confirm, randomUUID, now: platformNow, subscribeForeground } = platform;
@@ -293,9 +320,11 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
   const [savedGoals, setSavedGoals] = useState<MonthlyGoals>(() => loadMonthlyGoals(storage));
   const [monthlyBudgets, setMonthlyBudgets] = useState<MonthlyBudgets>(() => loadMonthlyBudgets(storage));
   const [excludedCategories, setExcludedCategories] = useState<Category[]>(() => loadExcludedCategories(storage));
+  const [dailyBaseline, setDailyBaselineState] = useState<DailyBaseline>(() => loadDailyBaseline(storage));
   // 서버에 저장된 일정의 임시 id → 서버 id
   const [savedEventIds, setSavedEventIds] = useState<Record<string, string>>({});
   const [onboarded, setOnboarded] = useState<boolean>(() => loadOnboarded(storage));
+  const [onboardingReopened, setOnboardingReopened] = useState(false);
 
   const [serverConfigured, setServerConfigured] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
@@ -320,10 +349,11 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     monthlyBudgets,
     savedGoals,
     excludedCategories,
+    dailyBaseline,
   });
   useEffect(() => {
-    prefsRef.current = { fixedExpenses, monthlyBudgets, savedGoals, excludedCategories };
-  }, [fixedExpenses, monthlyBudgets, savedGoals, excludedCategories]);
+    prefsRef.current = { fixedExpenses, monthlyBudgets, savedGoals, excludedCategories, dailyBaseline };
+  }, [fixedExpenses, monthlyBudgets, savedGoals, excludedCategories, dailyBaseline]);
   const authRef = useRef(authenticated);
   useEffect(() => {
     authRef.current = authenticated;
@@ -394,6 +424,14 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       // 무시
     }
   }, [storage, excludedCategories]);
+
+  useEffect(() => {
+    try {
+      storage.setItem(DAILY_BASELINE_KEY, JSON.stringify(dailyBaseline));
+    } catch {
+      // 무시
+    }
+  }, [storage, dailyBaseline]);
 
   useEffect(() => {
     try {
@@ -785,6 +823,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       setMonthlyBudgets(prefs.monthlyBudgets && typeof prefs.monthlyBudgets === "object" ? prefs.monthlyBudgets : {});
       setSavedGoals(prefs.savedGoals && typeof prefs.savedGoals === "object" ? prefs.savedGoals : {});
       setExcludedCategories(Array.isArray(prefs.excludedCategories) ? prefs.excludedCategories : []);
+      setDailyBaselineState(normalizeDailyBaseline(prefs.dailyBaseline));
     }
     setSyncError(null);
     return { ok: true };
@@ -971,7 +1010,9 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     setMonthlyBudgets(emptyPrefsValue.monthlyBudgets);
     setSavedGoals(emptyPrefsValue.savedGoals);
     setExcludedCategories(emptyPrefsValue.excludedCategories);
+    setDailyBaselineState(emptyPrefsValue.dailyBaseline);
     // 다음 사람이 첫 방문처럼 처음 안내를 보게 한다
+    setOnboardingReopened(false);
     setOnboarded(false);
     return { ok: true };
   }, [api, confirm, endSession]);
@@ -1284,13 +1325,24 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     [schedulePreferencesSync],
   );
 
+  const setDailyBaseline = useCallback(
+    (baseline: DailyBaseline) => {
+      const normalized = normalizeDailyBaseline(baseline);
+      setDailyBaselineState(normalized);
+      schedulePreferencesSync({ ...prefsRef.current, dailyBaseline: normalized });
+    },
+    [schedulePreferencesSync],
+  );
+
   const replaceBackupExtras = useCallback(
     (extras: UserPreferences) => {
+      const normalizedBaseline = normalizeDailyBaseline(extras.dailyBaseline);
       setFixedExpenses(extras.fixedExpenses);
       setMonthlyBudgets(extras.monthlyBudgets);
       setSavedGoals(extras.savedGoals);
       setExcludedCategories(extras.excludedCategories);
-      void pushPreferences(extras);
+      setDailyBaselineState(normalizedBaseline);
+      void pushPreferences({ ...extras, dailyBaseline: normalizedBaseline });
     },
     [pushPreferences],
   );
@@ -1326,7 +1378,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
   );
 
   const emptyPrefs: UserPreferences = useMemo(
-    () => ({ fixedExpenses: [], monthlyBudgets: {}, savedGoals: {}, excludedCategories: [] }),
+    () => ({ fixedExpenses: [], monthlyBudgets: {}, savedGoals: {}, excludedCategories: [], dailyBaseline: {} }),
     [],
   );
 
@@ -1338,6 +1390,8 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     setSavedGoals({});
     setMonthlyBudgets({});
     setExcludedCategories([]);
+    setDailyBaselineState({});
+    setOnboardingReopened(false);
     setOnboarded(true);
     if (authRef.current) {
       void uploadAppData(next);
@@ -1358,6 +1412,8 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
     setSavedGoals({});
     setMonthlyBudgets({});
     setExcludedCategories([]);
+    setDailyBaselineState({});
+    setOnboardingReopened(false);
     setOnboarded(true);
     if (authRef.current) {
       void uploadAppData(next);
@@ -1367,6 +1423,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
 
   const completeOnboarding = useCallback(
     (options: OnboardingOptions) => {
+      setOnboardingReopened(false);
       setOnboarded(true);
       if (options.mode === "sample") {
         // 로그아웃으로 비운 기기에서는 보여줄 샘플이 없으니 새로 만든다
@@ -1378,15 +1435,58 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
         }
         return;
       }
+
+      // 'update' 모드이거나 로그인 상태에서는 기존 거래·일정·서버 데이터를 절대 덮어쓰지 않고
+      // 이름·예산·하루 생활비 시작값(·선택 첫 일정)만 안전하게 갱신한다.
+      if (options.mode === "update" || authRef.current) {
+        const nextName = options.userName !== undefined ? options.userName.trim() || "나" : dataRef.current.userName;
+        const nextBudget =
+          options.budget !== undefined ? Math.max(0, Math.round(options.budget)) : dataRef.current.budget;
+        const profilePatch: ProfilePatch = {};
+        if (nextName !== dataRef.current.userName) profilePatch.userName = nextName;
+        if (nextBudget !== dataRef.current.budget) profilePatch.budget = nextBudget;
+        if (Object.keys(profilePatch).length > 0) {
+          const updated: AppData = { ...dataRef.current, userName: nextName, budget: nextBudget };
+          dataRef.current = updated;
+          setData(updated);
+          syncProfile(profilePatch);
+        }
+        if (options.dailyBaseline !== undefined) {
+          const normalizedBaseline = normalizeDailyBaseline(options.dailyBaseline);
+          setDailyBaselineState(normalizedBaseline);
+          schedulePreferencesSync({ ...prefsRef.current, dailyBaseline: normalizedBaseline });
+        }
+        if (options.firstEvent) {
+          addEvent(options.firstEvent.prediction, options.firstEvent.source);
+        }
+        return;
+      }
+
       const imported: Transaction[] = (options.transactions ?? []).map((input) => ({
         id: `tx_${randomUUID().slice(0, 8)}`,
         ...input,
       }));
+      const initialEvents: CalendarEvent[] = options.firstEvent
+        ? [
+            {
+              id: `ev_${randomUUID().slice(0, 8)}`,
+              title: options.firstEvent.prediction.title,
+              startDate: options.firstEvent.prediction.startDate,
+              endDate: options.firstEvent.prediction.endDate,
+              eventType: options.firstEvent.prediction.eventType,
+              location: options.firstEvent.prediction.location,
+              people: options.firstEvent.prediction.people,
+              prediction: options.firstEvent.prediction,
+              source: options.firstEvent.source,
+            },
+          ]
+        : [];
+      const normalizedBaseline = normalizeDailyBaseline(options.dailyBaseline);
       const next: AppData = {
         userName: options.userName?.trim() || "나",
         budget: Math.max(0, Math.round(options.budget ?? 1_200_000)),
         transactions: imported,
-        events: [],
+        events: initialEvents,
       };
       dataRef.current = next;
       setData(next);
@@ -1394,15 +1494,18 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       setSavedGoals({});
       setMonthlyBudgets({});
       setExcludedCategories([]);
-      if (authRef.current) {
-        void uploadAppData(next);
-        void pushPreferences(emptyPrefs);
-      }
+      setDailyBaselineState(normalizedBaseline);
     },
-    [emptyPrefs, pushPreferences, randomUUID, today, uploadAppData],
+    [addEvent, randomUUID, schedulePreferencesSync, syncProfile, today],
   );
 
+  const dismissOnboarding = useCallback(() => {
+    setOnboardingReopened(false);
+    setOnboarded(true);
+  }, []);
+
   const reopenOnboarding = useCallback(() => {
+    setOnboardingReopened(true);
     setOnboarded(false);
   }, []);
 
@@ -1447,7 +1550,9 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       savedGoals,
       monthlyBudgets,
       excludedCategories,
+      dailyBaseline,
       onboarded,
+      onboardingReopened,
       auth,
       addEvent,
       findEvent,
@@ -1462,6 +1567,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       setMonthBudget,
       clearMonthBudget,
       toggleExcludedCategory,
+      setDailyBaseline,
       setUserName,
       addFixedExpense,
       updateFixedExpense,
@@ -1471,6 +1577,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       saveMonthGoal,
       clearMonthGoal,
       completeOnboarding,
+      dismissOnboarding,
       startFresh,
       reopenOnboarding,
       resetToMock,
@@ -1482,7 +1589,9 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       savedGoals,
       monthlyBudgets,
       excludedCategories,
+      dailyBaseline,
       onboarded,
+      onboardingReopened,
       auth,
       addEvent,
       findEvent,
@@ -1497,6 +1606,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       setMonthBudget,
       clearMonthBudget,
       toggleExcludedCategory,
+      setDailyBaseline,
       setUserName,
       addFixedExpense,
       updateFixedExpense,
@@ -1506,6 +1616,7 @@ export function AppDataStoreProvider({ platform, children }: { platform: AppPlat
       saveMonthGoal,
       clearMonthGoal,
       completeOnboarding,
+      dismissOnboarding,
       startFresh,
       reopenOnboarding,
       resetToMock,
