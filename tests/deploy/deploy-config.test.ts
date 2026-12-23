@@ -38,6 +38,8 @@ test("운영 Compose는 DB·앱 포트를 외부에 열지 않고 프록시·BFF
   assert.match(compose, /PLANNY_AUTH_RATELIMIT_BFFSECRET:/);
   assert.match(compose, /PLANNY_AUTH_RATELIMIT_TRUSTEDPROXIES:/);
   assert.match(compose, /PLANNY_JWT_KEYS:/);
+  assert.match(compose, /OPENAI_API_KEY:/);
+  assert.match(compose, /OPENAI_MODEL:/);
 
   // PostgreSQL 19 공식 볼륨 경로(/var/lib/postgresql)
   assert.match(compose, /image:\s*postgres:19\.0/);
