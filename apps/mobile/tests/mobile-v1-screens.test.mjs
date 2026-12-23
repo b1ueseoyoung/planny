@@ -230,3 +230,49 @@ test("같은 계정의 데이터·고정지출·목표로 계산한 웹과 앱�
     weekSummary(structuredClone(newUserData), "2026-12-01", [], {}, dailyBaseline),
   );
 });
+
+test("모바일 AI 크레딧 조회기는 Bearer 토큰으로 잔여량을 읽고 401이면 1회 갱신 후 재시도해요", async () => {
+  const { createMobileAiCreditsFetcher } = await import("../src/api/ai-credits.ts");
+  let token = "expired-token";
+  let calls = 0;
+  const fetchCredits = createMobileAiCreditsFetcher({
+    apiBaseUrl: "https://api.planny.example",
+    tokenStore: {
+      read: async () => ({ accessToken: token, refreshToken: "refresh-1" }),
+      write: async () => {},
+      clear: async () => {},
+    },
+    refresher: {
+      refresh: async () => {
+        token = "fresh-token";
+        return { kind: "ok", tokens: { accessToken: token, refreshToken: "refresh-2" } };
+      },
+    },
+    fetchImpl: async (url, init) => {
+      calls++;
+      assert.equal(url, "https://api.planny.example/api/v1/me/ai-usage");
+      const authHeader = new Headers(init?.headers).get("authorization");
+      if (authHeader === "Bearer expired-token") {
+        return new Response("{}", { status: 401 });
+      }
+      assert.equal(authHeader, "Bearer fresh-token");
+      return new Response(
+        JSON.stringify({
+          monthlyLimit: 30,
+          monthlyUsed: 4,
+          monthlyRemaining: 26,
+          resetDate: "2027-01-01",
+          dailyPredictLimit: 20,
+          dailyPredictUsed: 2,
+          dailyPredictRemaining: 18,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+  });
+
+  const summary = await fetchCredits();
+  assert.equal(calls, 2);
+  assert.equal(summary?.monthlyRemaining, 26);
+  assert.equal(summary?.dailyPredictRemaining, 18);
+});
