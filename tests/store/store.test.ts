@@ -445,6 +445,34 @@ test("탈퇴하면 로그인만 끝내고 기기 데이터는 남겨요", async 
   await app.unmount();
 });
 
+test("비밀번호를 바꿔도 이 기기의 로그인과 데이터는 그대로예요", async () => {
+  const app = await mountLoggedIn();
+  assert.deepEqual(await app.run((s) => s.auth.changePassword("old password", "new password")), { ok: true });
+  assert.deepEqual(app.take(), [
+    { key: "PUT /api/me/password", body: { currentPassword: "old password", newPassword: "new password" } },
+  ]);
+  assert.equal(app.store.auth.authenticated, true);
+  assert.deepEqual(app.store.data, serverData);
+  await app.unmount();
+});
+
+test("비밀번호를 바꾸지 못하면 서버가 준 이유를 알리고, 응답을 못 받으면 이미 바뀌었을 수 있다고 알려요", async () => {
+  const app = await mountLoggedIn();
+  const wrong = "지금 비밀번호가 맞지 않습니다.";
+  app.routes["PUT /api/me/password"] = {
+    status: 400,
+    body: { detail: "입력값을 확인해 주세요.", errors: [{ field: "currentPassword", message: wrong }] },
+  };
+  assert.deepEqual(await app.run((s) => s.auth.changePassword("wrong", "new password")), { ok: false, error: wrong });
+
+  app.routes["PUT /api/me/password"] = "network-error";
+  const lost = await app.run((s) => s.auth.changePassword("old password", "new password"));
+  assert.equal(lost.ok, false);
+  assert.match(lost.error ?? "", /이미 바뀌었다면 새 비밀번호로 로그인/);
+  assert.equal(app.store.auth.authenticated, true);
+  await app.unmount();
+});
+
 // ── 다른 실행 환경 ──
 
 test("브라우저 기능 없이 만든 구현을 끼워도 저장, 통신, 확인창이 그쪽으로 가요", async () => {

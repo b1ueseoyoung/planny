@@ -68,6 +68,7 @@ export const webApi: PlannyApi = {
   signup: (input) => authenticate("/api/auth/signup", input),
   logout: () => send("/api/auth/logout", { method: "POST" }, ignoreBody),
   deleteAccount: () => send("/api/me", { method: "DELETE" }, ignoreBody),
+  changePassword: (input) => send("/api/me/password", withBody("PUT", input), ignoreBody),
   updateProfile: (patch) => send("/api/me", withBody("PATCH", patch), readJson<AuthUser>),
   getAppData: () => send("/api/app-data", { cache: "no-store" }, readJson<AppData>),
   replaceAppData: (data) => send("/api/app-data", withBody("PUT", data), readJson<AppData>),

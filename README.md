@@ -48,7 +48,7 @@ Docker Desktop만 켜 두면 JDK와 DB는 알아서 준비돼요. http://localho
 | `/events/[id]` | 일정 상세: 일정·예상 항목 수정, 예측 근거·절약 팁, 예상 vs 실제 비교, 실제 지출 연결·추가, 더치페이 정산 계산기 | `components/events/` |
 | `/simulate` | 조정: 카테고리·일정별 절약 시뮬레이션, 못 줄이는 카테고리 제외, 월별 절약 목표 저장 및 홈 반영 | `components/simulate/` |
 | `/search` | 검색: 일정(제목·장소·함께한 사람) 및 지출(사용처·카테고리) 통합 검색 | `components/search/` |
-| `/settings` | 설정: 계정·서버 동기화(보조 설정 포함), 기본·달별 맞춤 예산, 고정 지출, 카드 CSV 가져오기·내보내기, 외부 캘린더(.ics), 테마, AI 상태, JSON 백업·복원, 빈 가계부 시작 | `components/settings/` |
+| `/settings` | 설정: 계정·서버 동기화(보조 설정 포함), 비밀번호 바꾸기, 기본·달별 맞춤 예산, 고정 지출, 카드 CSV 가져오기·내보내기, 외부 캘린더(.ics), 테마, AI 상태, JSON 백업·복원, 빈 가계부 시작 | `components/settings/` |
 | `/login` | 인증: 회원가입·로그인, 기기 `localStorage` 데이터 서버 마이그레이션(로그인은 기본 꺼짐, 가입은 기본 켜짐) | `components/auth/` |
 
 ## 폴더 구조
