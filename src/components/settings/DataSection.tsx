@@ -16,6 +16,7 @@ export function DataSection({ onReset }: { onReset: () => void }) {
     monthlyBudgets,
     savedGoals,
     excludedCategories,
+    dailyBaseline,
     replaceAppData,
     replaceBackupExtras,
     resetToMock,
@@ -31,6 +32,7 @@ export function DataSection({ onReset }: { onReset: () => void }) {
       monthlyBudgets,
       savedGoals,
       excludedCategories,
+      dailyBaseline,
     });
     const blob = new Blob([json], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -82,6 +84,7 @@ export function DataSection({ onReset }: { onReset: () => void }) {
       monthlyBudgets: parsed.monthlyBudgets,
       savedGoals: parsed.savedGoals,
       excludedCategories: parsed.excludedCategories,
+      dailyBaseline: parsed.dailyBaseline,
     });
     onReset();
     setStatus({ kind: "ok", text: "백업 파일에서 데이터와 설정을 모두 복원했어요." });

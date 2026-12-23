@@ -6,6 +6,7 @@ import {
   IconCircleCheck,
   IconFlame,
 } from "@tabler/icons-react";
+import type { DailyBaseline } from "@planny/core/daily-baseline";
 import type { Adjustments, AppData, FixedExpense, ISODate, MonthForecast, MonthlyBudgets } from "@planny/core/types";
 import { monthEnd, monthKey, monthStart } from "@planny/core/date";
 import { formatCompact, formatSignedWon } from "@planny/core/format";
@@ -23,6 +24,7 @@ export function ForecastTiles({
   fixedExpenses = [],
   adjustments,
   monthlyBudgets,
+  dailyBaseline,
 }: {
   data: AppData;
   today: ISODate;
@@ -30,6 +32,7 @@ export function ForecastTiles({
   fixedExpenses?: FixedExpense[];
   adjustments?: Adjustments;
   monthlyBudgets?: MonthlyBudgets;
+  dailyBaseline?: DailyBaseline;
 }) {
   const isPast = forecast.month < monthKey(today);
 
@@ -41,6 +44,7 @@ export function ForecastTiles({
         forecast={forecast}
         fixedExpenses={fixedExpenses}
         adjustments={adjustments}
+        dailyBaseline={dailyBaseline}
         isPast={isPast}
       />
       <RiskTile forecast={forecast} isPast={isPast} />
@@ -55,6 +59,7 @@ function BalanceTile({
   forecast,
   fixedExpenses,
   adjustments,
+  dailyBaseline,
   isPast,
 }: {
   data: AppData;
@@ -62,6 +67,7 @@ function BalanceTile({
   forecast: MonthForecast;
   fixedExpenses: FixedExpense[];
   adjustments?: Adjustments;
+  dailyBaseline?: DailyBaseline;
   isPast: boolean;
 }) {
   const { month, projectedBalance, status, spent, routineProjected, eventsProjected } = forecast;
@@ -83,6 +89,7 @@ function BalanceTile({
         forecast={forecast}
         fixedExpenses={fixedExpenses}
         adjustments={adjustments}
+        dailyBaseline={dailyBaseline}
       />
       <dl className="mt-3 grid grid-cols-3 gap-2 rounded-2xl bg-surface-2 px-3 py-2.5 text-xs">
         <div>
@@ -121,15 +128,17 @@ function ForecastChart({
   forecast,
   fixedExpenses,
   adjustments,
+  dailyBaseline,
 }: {
   data: AppData;
   today: ISODate;
   forecast: MonthForecast;
   fixedExpenses: FixedExpense[];
   adjustments?: Adjustments;
+  dailyBaseline?: DailyBaseline;
 }) {
   const { month, budget, spent, routineProjected, eventsProjected } = forecast;
-  const days = dailySpend(data, monthStart(month), monthEnd(month), today, fixedExpenses, adjustments);
+  const days = dailySpend(data, monthStart(month), monthEnd(month), today, fixedExpenses, adjustments, dailyBaseline);
   const cumulative = [0];
   for (const d of days) cumulative.push(cumulative[cumulative.length - 1] + d.amount);
 

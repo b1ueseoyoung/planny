@@ -40,7 +40,7 @@ interface MessageItem {
 }
 
 export function ChatScreen() {
-  const { data, today, fixedExpenses, monthlyBudgets, savedGoals, excludedCategories, addEvent } = useAppData();
+  const { data, today, fixedExpenses, monthlyBudgets, savedGoals, excludedCategories, dailyBaseline, addEvent } = useAppData();
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -84,6 +84,7 @@ export function ChatScreen() {
           monthlyBudgets,
           savedGoals,
           excludedCategories,
+          dailyBaseline,
         }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -109,10 +110,11 @@ export function ChatScreen() {
         monthlyBudgets,
         savedGoals,
         excludedCategories,
+        dailyBaseline,
       };
       const eventText = extractCreateEventText(question);
       if (eventText) {
-        const hist = buildHistorySummary(data, today);
+        const hist = buildHistorySummary(data, today, dailyBaseline);
         const prediction = estimateCosts(
           understandByRules({ text: eventText, defaultDate: today, today, history: hist }),
           hist,

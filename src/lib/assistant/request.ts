@@ -73,6 +73,7 @@ const FixedExpenseSchema = z.object({
 
 const MonthKeySchema = z.string().regex(/^\d{4}-\d{2}$/);
 const AdjustmentsSchema = z.partialRecord(z.enum(CATEGORIES), z.number().finite().min(0).max(1));
+const DailyBaselineSchema = z.partialRecord(z.enum(CATEGORIES), amount);
 
 export const ChatRequestSchema = z.object({
   question: z
@@ -95,6 +96,7 @@ export const ChatRequestSchema = z.object({
   monthlyBudgets: z.record(MonthKeySchema, amount).optional(),
   savedGoals: z.record(MonthKeySchema, AdjustmentsSchema).optional(),
   excludedCategories: z.array(z.enum(CATEGORIES)).max(CATEGORIES.length).optional(),
+  dailyBaseline: DailyBaselineSchema.optional(),
 }) satisfies z.ZodType<ChatRequest>;
 
 export function parseChatRequest(

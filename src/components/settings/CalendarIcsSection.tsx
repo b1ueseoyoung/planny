@@ -22,7 +22,7 @@ interface PreviewIcsEvent {
 
 /** 구글·애플 캘린더(.ics) 일정 가져오기(예상 지출 자동 계산) 및 내보내기 */
 export function CalendarIcsSection() {
-  const { data, today, addEvent } = useAppData();
+  const { data, today, dailyBaseline, addEvent } = useAppData();
   const fileRef = useRef<HTMLInputElement>(null);
   const [previews, setPreviews] = useState<PreviewIcsEvent[]>([]);
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -41,7 +41,7 @@ export function CalendarIcsSection() {
     }
 
     const existingKeys = new Set(data.events.map((ev) => `${ev.startDate}|${ev.title.trim().toLowerCase()}`));
-    const history = buildHistorySummary(data, today);
+    const history = buildHistorySummary(data, today, dailyBaseline);
     const fresh = parsed.filter((ev) => !existingKeys.has(`${ev.startDate}|${ev.title.trim().toLowerCase()}`));
 
     if (fresh.length === 0) {

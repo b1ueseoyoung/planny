@@ -37,6 +37,7 @@ function Simulator({ initialMonth }: { initialMonth: MonthKey | null }) {
     savedGoals,
     monthlyBudgets,
     excludedCategories,
+    dailyBaseline,
     saveMonthGoal,
     clearMonthGoal,
     toggleExcludedCategory,
@@ -66,11 +67,11 @@ function Simulator({ initialMonth }: { initialMonth: MonthKey | null }) {
   const eventTipSaving = eventTips.reduce((sum, tip) => (pickedTips[tip.key] ? sum + tip.amount : sum), 0);
 
   const base = useMemo(
-    () => computeMonthForecast(data, month, today, { fixedExpenses, monthlyBudgets }),
-    [data, month, today, fixedExpenses, monthlyBudgets],
+    () => computeMonthForecast(data, month, today, { fixedExpenses, monthlyBudgets, dailyBaseline }),
+    [data, month, today, fixedExpenses, monthlyBudgets, dailyBaseline],
   );
   const simulated: MonthForecast = useMemo(() => {
-    const f = computeMonthForecast(data, month, today, { fixedExpenses, monthlyBudgets, adjustments });
+    const f = computeMonthForecast(data, month, today, { fixedExpenses, monthlyBudgets, adjustments, dailyBaseline });
     if (eventTipSaving <= 0) return f;
     const eventsProjected = Math.max(0, f.eventsProjected - eventTipSaving);
     const projectedBalance = Math.round(f.budget - (f.spent + f.routineProjected + eventsProjected));
@@ -80,7 +81,7 @@ function Simulator({ initialMonth }: { initialMonth: MonthKey | null }) {
       projectedBalance,
       status: budgetStatus(projectedBalance, f.budget),
     };
-  }, [data, month, today, fixedExpenses, monthlyBudgets, adjustments, eventTipSaving]);
+  }, [data, month, today, fixedExpenses, monthlyBudgets, adjustments, dailyBaseline, eventTipSaving]);
   const suggestions = useMemo(() => buildSuggestions(base, excludedCategories), [base, excludedCategories]);
 
   const categories = ADJUSTABLE_CATEGORIES.filter((c) => (base.routineByCategory[c] ?? 0) > 0);

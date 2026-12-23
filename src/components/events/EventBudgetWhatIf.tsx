@@ -5,6 +5,7 @@ import { ADJUSTABLE_CATEGORIES, CATEGORY_LABEL } from "@planny/core/categories";
 import { computeMonthForecast, compareBudgetScenario } from "@planny/core/forecast";
 import { formatSignedWon, formatWon } from "@planny/core/format";
 import { budgetActionTip } from "@planny/core/suggestions";
+import type { DailyBaseline } from "@planny/core/daily-baseline";
 import type {
   Adjustments,
   AppData,
@@ -30,6 +31,7 @@ export function EventBudgetWhatIf({
   fixedExpenses,
   monthlyBudgets,
   baseAdjustments,
+  dailyBaseline,
 }: {
   data: AppData;
   today: ISODate;
@@ -40,6 +42,7 @@ export function EventBudgetWhatIf({
   fixedExpenses?: FixedExpense[];
   monthlyBudgets?: MonthlyBudgets;
   baseAdjustments?: Adjustments;
+  dailyBaseline?: DailyBaseline;
 }) {
   const id = useId();
   const [selected, setSelected] = useState<Category | null>(null);
@@ -51,6 +54,7 @@ export function EventBudgetWhatIf({
     extraEvent: prediction,
     fixedExpenses,
     monthlyBudgets,
+    dailyBaseline,
     adjustments: { ...baseAdjustments, [category]: percent / 100 },
   });
   const { savings, overspendReduction } = compareBudgetScenario(baseline, adjusted);

@@ -18,6 +18,7 @@ export async function respondToChat(req: ChatRequest, options: AiOptions = {}): 
     monthlyBudgets: req.monthlyBudgets,
     savedGoals: req.savedGoals,
     excludedCategories: req.excludedCategories,
+    dailyBaseline: req.dailyBaseline,
   };
 
   // 액션형 일정 등록 요청 ("다음 주 토요일 민지랑 성수동 저녁 추가해 줘")
@@ -27,7 +28,7 @@ export async function respondToChat(req: ChatRequest, options: AiOptions = {}): 
       text: eventText,
       defaultDate: req.today,
       today: req.today,
-      history: buildHistorySummary(req.data, req.today),
+      history: buildHistorySummary(req.data, req.today, req.dailyBaseline),
     }, options);
     const built = buildCreateEventAnswer(predicted.prediction, predicted.source, ctx);
     return {

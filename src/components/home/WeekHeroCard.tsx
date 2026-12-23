@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { IconChevronDown, IconChevronUp, IconTrendingDown, IconTrendingUp } from "@tabler/icons-react";
+import type { DailyBaseline } from "@planny/core/daily-baseline";
 import type { Adjustments, AppData, FixedExpense, ISODate, MonthForecast, MonthlyBudgets } from "@planny/core/types";
 import { monthKey } from "@planny/core/date";
 import { formatCompact } from "@planny/core/format";
@@ -17,6 +18,7 @@ export function WeekHeroCard({
   fixedExpenses = [],
   adjustments,
   monthlyBudgets,
+  dailyBaseline,
   selected,
   expanded,
   onSelect,
@@ -30,6 +32,7 @@ export function WeekHeroCard({
   fixedExpenses?: FixedExpense[];
   adjustments?: Adjustments;
   monthlyBudgets?: MonthlyBudgets;
+  dailyBaseline?: DailyBaseline;
   selected: ISODate;
   expanded: boolean;
   onSelect: (date: ISODate) => void;
@@ -68,6 +71,7 @@ export function WeekHeroCard({
             fixedExpenses={fixedExpenses}
             adjustments={adjustments}
             monthlyBudgets={monthlyBudgets}
+            dailyBaseline={dailyBaseline}
             selected={selected}
             onSelect={onSelect}
           />

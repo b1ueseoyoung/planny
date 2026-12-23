@@ -374,7 +374,7 @@ function tryAnswerBudget(question: string, ctx: AssistantContext): ComputedAnswe
   // 이번 주 소비 질문
   if (/이번\s*주/.test(question)) {
     const currentGoal = savedGoals?.[monthKey(today)];
-    const week = weekSummary(data, today, fixedExpenses, currentGoal);
+    const week = weekSummary(data, today, fixedExpenses, currentGoal, ctx.dailyBaseline);
     const weekSpent = week.days.filter((d) => d.date <= today).reduce((sum, d) => sum + d.amount, 0);
     const weekUpcoming = Math.max(0, week.total - weekSpent);
     const weather = spendWeather(week.total, week.usual);
