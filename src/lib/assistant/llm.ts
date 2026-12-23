@@ -1,8 +1,9 @@
-// 서버 전용: 계산된 사실(facts)을 바탕으로 Gemini 또는 Claude가 자연스러운 한국어 답변을 다듬는다.
+// 서버 전용: 계산된 사실(facts)을 바탕으로 OpenAI, Gemini 또는 Claude가 자연스러운 한국어 답변을 다듬는다.
 // 숫자와 계산은 절대 AI에게 맡기지 않고, engine.ts가 계산한 facts만 전달한다.
 import Anthropic from "@anthropic-ai/sdk";
 import { GoogleGenAI } from "@google/genai";
 import type { ChatTurn, ComputedAnswer } from "@planny/core/assistant/types";
+import { callOpenAiText } from "../ai/openai";
 
 const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash"];
 const CLAUDE_MODEL = "claude-opus-5-5";
@@ -36,6 +37,23 @@ function cleanReply(text: string | undefined | null): string | null {
   const trimmed = text?.trim();
   if (!trimmed || trimmed.length < 5) return null;
   return trimmed.slice(0, 800);
+}
+
+export async function polishWithOpenAi(
+  question: string,
+  computed: ComputedAnswer,
+  history?: ChatTurn[],
+): Promise<string> {
+  const text = await callOpenAiText({
+    system: CHAT_SYSTEM_PROMPT,
+    prompt: buildPrompt(question, computed, history),
+    maxCompletionTokens: 400,
+    temperature: 0.3,
+    timeoutMs: TIMEOUT_MS,
+  });
+  const reply = cleanReply(text);
+  if (!reply) throw new Error("OpenAI 응답이 비어 있어요");
+  return reply;
 }
 
 export async function polishWithGemini(

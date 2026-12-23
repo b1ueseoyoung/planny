@@ -1,9 +1,10 @@
 // 서버 전용: 일정 예측 진입점.
-// 1) 문장 이해: Gemini · Claude · 규칙 중 하나 (AI_PROVIDER로 고르거나, 키가 있는 쪽을 자동으로)
+// 1) 문장 이해: OpenAI · Gemini · Claude · 규칙 중 하나 (AI_PROVIDER로 고르거나, 키가 있는 쪽을 자동으로)
 // 2) 금액: estimate.ts가 내 기록 우선으로 정한다 (계산은 코드)
 import type { PredictRequest, PredictResponse } from "@planny/core/types";
 import type { UnderstoodEvent, Understander } from "@planny/core/predict/types";
 import { understandByRules } from "@planny/core/predict/rules";
+import { understandWithOpenAi } from "./openai";
 import { understandWithGemini } from "./gemini";
 import { understandWithClaude } from "./claude";
 import { estimateCosts } from "@planny/core/predict/estimate";
@@ -12,6 +13,7 @@ import { logAiFailure } from "../api/log-ai-error";
 export interface PredictStatus {
   activeProvider: Understander;
   configured: {
+    openai: boolean;
     gemini: boolean;
     claude: boolean;
   };
@@ -21,27 +23,34 @@ export interface PredictStatus {
 export function getPredictStatus(): PredictStatus {
   const chosen = process.env.AI_PROVIDER?.trim().toLowerCase();
   const forcedProvider: Understander | null =
-    chosen === "gemini" || chosen === "claude" || chosen === "rules" ? chosen : null;
+    chosen === "openai" || chosen === "gemini" || chosen === "claude" || chosen === "rules" ? chosen : null;
   const configured = {
+    openai: Boolean(process.env.OPENAI_API_KEY?.trim()),
     gemini: Boolean(process.env.GEMINI_API_KEY?.trim()),
     claude: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
   };
   const activeProvider: Understander =
     forcedProvider === "rules"
       ? "rules"
-      : forcedProvider === "gemini"
-        ? configured.gemini
-          ? "gemini"
+      : forcedProvider === "openai"
+        ? configured.openai
+          ? "openai"
           : "rules"
-        : forcedProvider === "claude"
-          ? configured.claude
-            ? "claude"
-            : "rules"
-          : configured.gemini
+        : forcedProvider === "gemini"
+          ? configured.gemini
             ? "gemini"
-            : configured.claude
+            : "rules"
+          : forcedProvider === "claude"
+            ? configured.claude
               ? "claude"
-              : "rules";
+              : "rules"
+            : configured.openai
+              ? "openai"
+              : configured.gemini
+                ? "gemini"
+                : configured.claude
+                  ? "claude"
+                  : "rules";
   return { activeProvider, configured, forcedProvider };
 }
 
@@ -49,7 +58,7 @@ function pickUnderstander(): Understander {
   return getPredictStatus().activeProvider;
 }
 
-/** 무료 AI가 붐비거나(503) 한도를 넘었거나(429) 시간이 초과된 경우 */
+/** 무료·유료 AI가 붐비거나(503) 한도를 넘었거나(429) 시간이 초과된 경우 */
 function isBusy(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
   if ("name" in error && (error.name === "AbortError" || error.name === "TimeoutError")) return true;
@@ -68,7 +77,8 @@ export async function predictEvent(req: PredictRequest, options: AiOptions = {})
     return {
       prediction: estimateCosts(understandByRules(req), req.history, "rules"),
       source: "mock",
-      notice: "AI 키가 없어 규칙 기반으로 예측했어요. .env.local에 GEMINI_API_KEY를 넣으면 AI가 문장을 이해해요",
+      notice:
+        "AI 키가 없어 규칙 기반으로 예측했어요. .env.local에 OPENAI_API_KEY 또는 GEMINI_API_KEY를 넣으면 AI가 문장을 이해해요",
     };
   }
 
@@ -82,7 +92,11 @@ export async function predictEvent(req: PredictRequest, options: AiOptions = {})
 
   try {
     const understood: UnderstoodEvent =
-      understander === "gemini" ? await understandWithGemini(req) : await understandWithClaude(req);
+      understander === "openai"
+        ? await understandWithOpenAi(req)
+        : understander === "gemini"
+          ? await understandWithGemini(req)
+          : await understandWithClaude(req);
     return { prediction: estimateCosts(understood, req.history, understander), source: "ai", notice: null };
   } catch (error) {
     logAiFailure("predict", error);

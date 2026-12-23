@@ -1,11 +1,12 @@
 // POST /api/parse-expense — 카드 승인 문자·영수증 텍스트에서 지출 내역을 추출한다.
 // 1) 규칙 파서(parseExpenseText)로 먼저 정확히 추출
-// 2) 규칙으로 못 찾았고 AI 키가 설정되어 있으면 Gemini/Claude 구조화 출력으로 보조 추출
+// 2) 규칙으로 못 찾았고 AI 키가 설정되어 있으면 OpenAI/Gemini/Claude 구조화 출력으로 보조 추출
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { GoogleGenAI } from "@google/genai";
 import * as z from "zod/v4";
 import { CATEGORIES } from "@planny/core/types";
+import { callOpenAiStructured } from "@/lib/ai/openai";
 import { readJsonBody } from "@/lib/api/read-json";
 import { matchEventForExpense, parseExpenseText, type ParsedExpenseItem } from "@planny/core/expense-paste";
 import { getPredictStatus } from "@/lib/predict";
@@ -64,6 +65,20 @@ async function parseWithAi(
 
   const prompt = `기본 날짜: ${defaultDate}\n텍스트:\n${text}`;
   try {
+    if (activeProvider === "openai") {
+      const raw = await callOpenAiStructured({
+        system: PARSE_SYSTEM_PROMPT,
+        prompt,
+        schemaName: "parsed_expenses",
+        jsonSchema: z.toJSONSchema(AiExtractedSchema) as Record<string, unknown>,
+        maxCompletionTokens: 1024,
+        temperature: 0.1,
+        timeoutMs: TIMEOUT_MS,
+      });
+      const parsed = AiExtractedSchema.safeParse(raw);
+      return parsed.success ? parsed.data : null;
+    }
+
     if (activeProvider === "gemini") {
       const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
       const schema = z.toJSONSchema(AiExtractedSchema) as Record<string, unknown>;
