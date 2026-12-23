@@ -24,6 +24,7 @@ import { formatCompact, formatWon } from "@planny/core/format";
 import { buildHistorySummary } from "@planny/core/history";
 import { estimateCosts } from "@planny/core/predict/estimate";
 import { understandByRules } from "@planny/core/predict/rules";
+import type { AiCreditSummary } from "@/lib/api/ai-credits";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 
@@ -40,12 +41,30 @@ interface MessageItem {
 }
 
 export function ChatScreen() {
-  const { data, today, fixedExpenses, monthlyBudgets, savedGoals, excludedCategories, dailyBaseline, addEvent } = useAppData();
+  const { data, today, fixedExpenses, monthlyBudgets, savedGoals, excludedCategories, dailyBaseline, auth, addEvent } =
+    useAppData();
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [credits, setCredits] = useState<AiCreditSummary | null>(null);
   const nextIdRef = useRef(0);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  const canCallServerAi = auth.authenticated || (!auth.loading && !auth.serverConfigured);
+
+  useEffect(() => {
+    if (!auth.authenticated) return;
+    let active = true;
+    fetch("/api/ai/credits", { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<AiCreditSummary>) : null))
+      .then((summary) => {
+        if (active && summary) setCredits(summary);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [auth.authenticated]);
 
   const starters = useMemo(
     () => [...buildStarterQuestions(data, today).slice(0, 3), "이번 주 토요일 성수동 친구 모임 일정 추가해 줘"],
@@ -55,6 +74,56 @@ export function ChatScreen() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, loading]);
+
+  function appendLocalRuleReply(question: string, notice: string) {
+    const ctx = {
+      data,
+      today,
+      fixedExpenses,
+      monthlyBudgets,
+      savedGoals,
+      excludedCategories,
+      dailyBaseline,
+    };
+    const eventText = extractCreateEventText(question);
+    if (eventText) {
+      const hist = buildHistorySummary(data, today, dailyBaseline);
+      const prediction = estimateCosts(
+        understandByRules({ text: eventText, defaultDate: today, today, history: hist }),
+        hist,
+        "rules",
+      );
+      const built = buildCreateEventAnswer(prediction, "mock", ctx);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${++nextIdRef.current}`,
+          role: "assistant",
+          text: built.reply,
+          source: "rules",
+          notice,
+          links: built.links,
+          followUps: built.followUps,
+          suggestedEvent: built.suggestedEvent,
+        },
+      ]);
+      return;
+    }
+
+    const fallback = answerQuestion(question, ctx);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `a-${++nextIdRef.current}`,
+        role: "assistant",
+        text: fallback.reply,
+        source: "rules",
+        notice,
+        links: fallback.links,
+        followUps: fallback.followUps,
+      },
+    ]);
+  }
 
   async function ask(raw: string) {
     const question = raw.trim();
@@ -69,6 +138,16 @@ export function ChatScreen() {
 
     setMessages((prev) => [...prev, userMsg]);
     setInput("");
+
+    // 비로그인 상태에서는 개인정보 처리방침에 맞춰 서버로 데이터를 보내지 않고 기기 안에서만 계산한다
+    if (!canCallServerAi) {
+      appendLocalRuleReply(
+        question,
+        "로그인하지 않은 상태라 서버 전송 없이 기기 안에서 규칙 분석으로 답했어요",
+      );
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -88,7 +167,8 @@ export function ChatScreen() {
         }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as ChatResponse;
+      const json = (await res.json()) as ChatResponse & { credits?: AiCreditSummary };
+      if (json.credits) setCredits(json.credits);
       setMessages((prev) => [
         ...prev,
         {
@@ -103,52 +183,7 @@ export function ChatScreen() {
         },
       ]);
     } catch {
-      const ctx = {
-        data,
-        today,
-        fixedExpenses,
-        monthlyBudgets,
-        savedGoals,
-        excludedCategories,
-        dailyBaseline,
-      };
-      const eventText = extractCreateEventText(question);
-      if (eventText) {
-        const hist = buildHistorySummary(data, today, dailyBaseline);
-        const prediction = estimateCosts(
-          understandByRules({ text: eventText, defaultDate: today, today, history: hist }),
-          hist,
-          "rules",
-        );
-        const built = buildCreateEventAnswer(prediction, "mock", ctx);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `a-${++nextIdRef.current}`,
-            role: "assistant",
-            text: built.reply,
-            source: "rules",
-            notice: "오프라인 규칙 예측으로 계산했어요",
-            links: built.links,
-            followUps: built.followUps,
-            suggestedEvent: built.suggestedEvent,
-          },
-        ]);
-      } else {
-        const fallback = answerQuestion(question, ctx);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `a-${++nextIdRef.current}`,
-            role: "assistant",
-            text: fallback.reply,
-            source: "rules",
-            notice: "오프라인 규칙 분석으로 계산했어요",
-            links: fallback.links,
-            followUps: fallback.followUps,
-          },
-        ]);
-      }
+      appendLocalRuleReply(question, "오프라인 규칙 분석으로 계산했어요");
     } finally {
       setLoading(false);
     }
@@ -167,6 +202,7 @@ export function ChatScreen() {
   }
 
   const latestFollowUps = [...messages].reverse().find((m) => m.role === "assistant" && m.followUps?.length)?.followUps;
+  const displayedCredits = auth.authenticated ? credits : null;
 
   return (
     <div className="flex min-h-[calc(100dvh-5rem)] flex-col px-5 pt-5">
@@ -180,6 +216,15 @@ export function ChatScreen() {
           <p className="mt-1 text-xs text-muted">
             질문 답변뿐 아니라 &ldquo;토요일 모임 일정 추가해 줘&rdquo;처럼 바로 일정을 잡을 수도 있어요.
           </p>
+          {displayedCredits && (
+            <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-ai/10 px-2.5 py-0.5 text-[11px] font-semibold text-ai">
+              <IconSparkles size={11} aria-hidden />
+              이번 달 AI 크레딧 {displayedCredits.monthlyRemaining}/{displayedCredits.monthlyLimit}
+              {displayedCredits.monthlyRemaining === 0 && (
+                <span className="font-normal text-muted"> · {displayedCredits.resetDate} 초기화</span>
+              )}
+            </p>
+          )}
         </div>
         {messages.length > 0 && (
           <button
@@ -195,6 +240,11 @@ export function ChatScreen() {
       </header>
 
       <div className="flex-1 space-y-3 pb-28" role="log" aria-live="polite" aria-label="AI 대화 내역">
+        {displayedCredits && displayedCredits.monthlyRemaining === 0 && (
+          <p className="rounded-2xl bg-surface px-3.5 py-2.5 text-xs leading-5 text-ink-2 ring-1 ring-line">
+            이번 달 AI 크레딧을 모두 사용했어요. {displayedCredits.resetDate}에 다시 채워지며, 규칙 분석으로는 계속 무료로 질문할 수 있어요.
+          </p>
+        )}
         {messages.length === 0 ? (
           <Card className="space-y-4">
             <div className="space-y-1">

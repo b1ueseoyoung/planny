@@ -66,10 +66,14 @@ function isBusy(error: unknown): boolean {
 }
 
 export interface AiOptions {
-  /** 실제로 AI를 부르기 직전에 한 번 묻는다. false면 AI 없이 규칙 결과를 돌려준다(요청 제한·비로그인 차단용). */
-  allowAi?: () => boolean;
+  /** 실제로 AI를 부르기 직전에 한 번 묻는다. false면 AI 없이 규칙 결과를 돌려준다(요청 제한·크레딧·비로그인 차단용). */
+  allowAi?: () => boolean | Promise<boolean>;
   /** allowAi가 거절했을 때 표시할 안내 문구 (미지정 시 기본 한도 초과 문구 사용) */
   deniedNotice?: string;
+  /** allowAi 실행 뒤 결정되는 동적 거절 안내 문구 (예: 월간 크레딧 소진·초기화 날짜 안내) */
+  getDeniedNotice?: () => string | undefined;
+  /** AI 호출이 실패해 규칙으로 대체될 때 선차감한 크레딧을 환불하기 위한 훅 */
+  onAiFailed?: () => void | Promise<void>;
 }
 
 export async function predictEvent(req: PredictRequest, options: AiOptions = {}): Promise<PredictResponse> {
@@ -84,11 +88,14 @@ export async function predictEvent(req: PredictRequest, options: AiOptions = {})
     };
   }
 
-  if (options.allowAi && !options.allowAi()) {
+  if (options.allowAi && !(await options.allowAi())) {
     return {
       prediction: estimateCosts(understandByRules(req), req.history, "rules"),
       source: "mock",
-      notice: options.deniedNotice ?? "AI 사용 한도를 넘어 규칙 기반으로 예측했어요. 잠시 뒤 다시 해 보세요",
+      notice:
+        options.getDeniedNotice?.() ??
+        options.deniedNotice ??
+        "AI 사용 한도를 넘어 규칙 기반으로 예측했어요. 잠시 뒤 다시 해 보세요",
     };
   }
 
@@ -102,6 +109,7 @@ export async function predictEvent(req: PredictRequest, options: AiOptions = {})
     return { prediction: estimateCosts(understood, req.history, understander), source: "ai", notice: null };
   } catch (error) {
     logAiFailure("predict", error);
+    await options.onAiFailed?.();
     return {
       prediction: estimateCosts(understandByRules(req), req.history, "rules"),
       source: "mock",

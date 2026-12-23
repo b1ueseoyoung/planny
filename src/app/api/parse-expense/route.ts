@@ -11,7 +11,7 @@ import { readJsonBody } from "@/lib/api/read-json";
 import { matchEventForExpense, parseExpenseText, type ParsedExpenseItem } from "@planny/core/expense-paste";
 import { getPredictStatus } from "@/lib/predict";
 import { isISODate } from "@/lib/predict/schema";
-import { aiAllowanceFor } from "@/lib/api/rate-limit";
+import { createAccountAiGuard } from "@/lib/api/ai-credits";
 import { verifyAiRequestAuth } from "@/lib/api/verify-access-token";
 import { logAiFailure } from "@/lib/api/log-ai-error";
 
@@ -57,15 +57,17 @@ const PARSE_SYSTEM_PROMPT = `너는 한국 카드 승인 문자나 영수증 텍
 async function parseWithAi(
   text: string,
   defaultDate: string,
-  allowAi: () => boolean,
+  allowAi: () => boolean | Promise<boolean>,
+  onAiFailed?: () => void | Promise<void>,
 ): Promise<z.infer<typeof AiExtractedSchema> | null> {
   const { activeProvider } = getPredictStatus();
   if (activeProvider === "rules") return null;
   // 규칙 파서가 못 찾아서 실제로 AI를 부르기 직전에만 센다.
-  if (!allowAi()) return null;
+  if (!(await allowAi())) return null;
 
   const prompt = `기본 날짜: ${defaultDate}\n텍스트:\n${text}`;
   try {
+    let result: z.infer<typeof AiExtractedSchema> | null = null;
     if (activeProvider === "openai") {
       const raw = await callOpenAiStructured({
         system: PARSE_SYSTEM_PROMPT,
@@ -77,10 +79,8 @@ async function parseWithAi(
         timeoutMs: TIMEOUT_MS,
       });
       const parsed = AiExtractedSchema.safeParse(raw);
-      return parsed.success ? parsed.data : null;
-    }
-
-    if (activeProvider === "gemini") {
+      result = parsed.success ? parsed.data : null;
+    } else if (activeProvider === "gemini") {
       const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
       const schema = z.toJSONSchema(AiExtractedSchema) as Record<string, unknown>;
       delete schema.$schema;
@@ -95,24 +95,32 @@ async function parseWithAi(
           httpOptions: { retryOptions: { attempts: 1 } },
         },
       });
-      if (!response.text) return null;
-      const parsed = AiExtractedSchema.safeParse(JSON.parse(response.text));
-      return parsed.success ? parsed.data : null;
+      if (response.text) {
+        const parsed = AiExtractedSchema.safeParse(JSON.parse(response.text));
+        result = parsed.success ? parsed.data : null;
+      }
+    } else {
+      const client = new Anthropic();
+      const response = await client.beta.messages.parse({
+        model: "claude-opus-5-5",
+        max_tokens: 1024,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "low", format: betaZodOutputFormat(AiExtractedSchema) },
+        system: [{ type: "text", text: PARSE_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+        messages: [{ role: "user", content: prompt }],
+      });
+      result = response.parsed_output ?? null;
     }
 
-    const client = new Anthropic();
-    const response = await client.beta.messages.parse({
-      model: "claude-opus-5-5",
-      max_tokens: 1024,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "low", format: betaZodOutputFormat(AiExtractedSchema) },
-      system: [{ type: "text", text: PARSE_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: prompt }],
-    });
-    return response.parsed_output ?? null;
+    if (!result || result.items.length === 0) {
+      await onAiFailed?.();
+      return null;
+    }
+    return result;
   } catch (error) {
     logAiFailure("parse-expense", error);
+    await onAiFailed?.();
     return null;
   }
 }
@@ -137,8 +145,17 @@ export async function POST(request: Request) {
   }
 
   const auth = await verifyAiRequestAuth(request);
-  const allowAi = auth.status === "unauthenticated" ? () => false : aiAllowanceFor(request);
-  const aiResult = await parseWithAi(text, defaultDate, allowAi);
+  if (auth.status === "unauthenticated") {
+    return Response.json({
+      items: [],
+      skippedCancelled: ruleResult.skippedCancelled,
+      source: "rules" as const,
+    });
+  }
+
+  const guard = createAccountAiGuard({ request, auth, feature: "parse_expense" });
+  const aiResult = await parseWithAi(text, defaultDate, guard.allowAi, guard.onAiFailed);
+  const credits = guard.getSummary();
   if (aiResult && aiResult.items.length > 0) {
     const items: ParsedExpenseItem[] = aiResult.items
       .filter((item) => item.merchant.trim() && Number.isFinite(item.amount) && item.amount > 0)
@@ -155,12 +172,21 @@ export async function POST(request: Request) {
           ...(matchedEvent ? { eventId: matchedEvent.eventId, eventTitle: matchedEvent.eventTitle } : {}),
         };
       });
-    return Response.json({ items, skippedCancelled: ruleResult.skippedCancelled, source: "ai" as const });
+    if (items.length > 0) {
+      return Response.json({
+        items,
+        skippedCancelled: ruleResult.skippedCancelled,
+        source: "ai" as const,
+        ...(credits ? { credits } : {}),
+      });
+    }
+    await guard.onAiFailed();
   }
 
   return Response.json({
     items: [],
     skippedCancelled: ruleResult.skippedCancelled,
     source: "rules" as const,
+    ...(guard.getSummary() ? { credits: guard.getSummary() } : {}),
   });
 }

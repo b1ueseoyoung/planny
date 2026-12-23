@@ -1,6 +1,6 @@
 // POST /api/predict — 일정 문장을 받아 예상 지출을 돌려준다.
 import { predictEvent } from "@/lib/predict";
-import { aiAllowanceFor } from "@/lib/api/rate-limit";
+import { createAccountAiGuard } from "@/lib/api/ai-credits";
 import { verifyAiRequestAuth } from "@/lib/api/verify-access-token";
 import { MAX_BODY_BYTES, parsePredictRequest } from "@/lib/predict/request";
 
@@ -67,5 +67,13 @@ export async function POST(request: Request) {
   if (!parsed.ok) {
     return Response.json({ error: "요청 형식이 올바르지 않아요", details: parsed.errors }, { status: 400 });
   }
-  return Response.json(await predictEvent(parsed.data, { allowAi: aiAllowanceFor(request) }));
+
+  const guard = createAccountAiGuard({ request, auth, feature: "predict" });
+  const result = await predictEvent(parsed.data, {
+    allowAi: guard.allowAi,
+    getDeniedNotice: guard.getDeniedNotice,
+    onAiFailed: guard.onAiFailed,
+  });
+  const credits = guard.getSummary();
+  return Response.json(credits ? { ...result, credits } : result);
 }

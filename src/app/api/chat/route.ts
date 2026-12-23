@@ -1,7 +1,7 @@
 // POST /api/chat — 소비·일정 질문에 코드 계산 + 선택적 AI 문장 다듬기로 답한다.
 import { readJsonBody } from "@/lib/api/read-json";
 import { respondToChat } from "@/lib/assistant";
-import { aiAllowanceFor } from "@/lib/api/rate-limit";
+import { createAccountAiGuard } from "@/lib/api/ai-credits";
 import { verifyAiRequestAuth } from "@/lib/api/verify-access-token";
 import { MAX_CHAT_BODY_BYTES, parseChatRequest } from "@/lib/assistant/request";
 
@@ -17,13 +17,21 @@ export async function POST(request: Request) {
   }
 
   const auth = await verifyAiRequestAuth(request);
-  const aiOptions =
-    auth.status === "unauthenticated"
-      ? {
-          allowAi: () => false,
-          deniedNotice: "로그인하면 AI 답변을 받을 수 있어요. 지금은 규칙 분석으로 답했어요",
-        }
-      : { allowAi: aiAllowanceFor(request) };
+  if (auth.status === "unauthenticated") {
+    return Response.json(
+      await respondToChat(parsed.data, {
+        allowAi: () => false,
+        deniedNotice: "로그인하면 AI 답변을 받을 수 있어요. 지금은 규칙 분석으로 답했어요",
+      }),
+    );
+  }
 
-  return Response.json(await respondToChat(parsed.data, aiOptions));
+  const guard = createAccountAiGuard({ request, auth, feature: "chat" });
+  const result = await respondToChat(parsed.data, {
+    allowAi: guard.allowAi,
+    getDeniedNotice: guard.getDeniedNotice,
+    onAiFailed: guard.onAiFailed,
+  });
+  const credits = guard.getSummary();
+  return Response.json(credits ? { ...result, credits } : result);
 }
