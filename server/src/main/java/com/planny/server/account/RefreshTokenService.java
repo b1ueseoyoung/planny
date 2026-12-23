@@ -120,6 +120,12 @@ class RefreshTokenService {
                 .ifPresent(token -> tokens.revokeFamily(token.getFamilyId(), clock.instant()));
     }
 
+    /** 모든 사용자의 만료된 토큰을 지우고 지운 수를 돌려준다. 만료된 토큰은 어차피 쓸 수 없다. */
+    @Transactional
+    int deleteExpired() {
+        return tokens.deleteAllExpired(clock.instant());
+    }
+
     private Issued issue(UUID userId, UUID familyId, Instant now) {
         byte[] random = new byte[32];
         RANDOM.nextBytes(random);

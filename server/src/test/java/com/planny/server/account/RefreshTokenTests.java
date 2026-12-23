@@ -29,6 +29,9 @@ class RefreshTokenTests {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    RefreshTokenCleanup cleanup;
+
     @Test
     void loginGivesRefreshTokenValidFor30Days() {
         var user = TestAccounts.signUp(mvc);
@@ -159,12 +162,33 @@ class RefreshTokenTests {
     }
 
     @Test
+    void cleanupDeletesOnlyExpiredTokens() {
+        var away = TestAccounts.signUp(mvc);
+        var active = TestAccounts.signUp(mvc);
+        String next = refreshTokenOf(refresh(away.refreshToken()));
+        // 다시 로그인하지 않은 사용자의 토큰 두 개가 이어진 채로 만료됐다
+        jdbc.sql("UPDATE refresh_tokens SET expires_at = now() - interval '1 second' WHERE token_hash IN (?, ?)")
+                .param(RefreshTokenService.hash(away.refreshToken())).param(RefreshTokenService.hash(next)).update();
+
+        cleanup.deleteExpired();
+
+        assertThat(tokenCount(away.email())).isZero();
+        assertThat(tokenCount(active.email())).isEqualTo(1L);
+        assertThat(refresh(active.refreshToken())).hasStatusOk();
+    }
+
+    @Test
     void onlyHashOfRefreshTokenIsStored() {
         var user = TestAccounts.signUp(mvc);
 
         long matchingRows = jdbc.sql("SELECT count(*) FROM refresh_tokens WHERE token_hash = sha256(convert_to(?, 'UTF8'))")
                 .param(user.refreshToken()).query(Long.class).single();
         assertThat(matchingRows).isEqualTo(1L);
+    }
+
+    private long tokenCount(String email) {
+        return jdbc.sql("SELECT count(*) FROM refresh_tokens t JOIN users u ON u.id = t.user_id WHERE u.email = ?")
+                .param(email).query(Long.class).single();
     }
 
     private MvcTestResult login(String email) {
