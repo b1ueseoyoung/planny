@@ -1,7 +1,7 @@
 // 일정 넣기: 문장으로 적으면 얼마나 들지 보여 주고, 이번 달 상자에 떨어뜨려 남는 돈이 어떻게 바뀌는지 먼저 보여 준다.
 import { Ionicons } from "@expo/vector-icons";
 import { EVENT_TYPE_LABEL } from "@planny/core/categories";
-import { addDays, dayLineKo, formatRangeKo, isSupportedDate, monthKey } from "@planny/core/date";
+import { dayLineKo, formatRangeKo, isSupportedDate, monthKey } from "@planny/core/date";
 import { computeMonthForecast } from "@planny/core/forecast";
 import { formatWon } from "@planny/core/format";
 import { buildHistorySummary } from "@planny/core/history";
@@ -17,6 +17,7 @@ import { EventDropBox } from "@/box/EventDropBox";
 import { ObjectImage } from "@/box/ObjectImage";
 import { AppText } from "@/components/AppText";
 import { DashedLine } from "@/components/DashedLine";
+import { DateStepper } from "@/components/DateStepper";
 import { DisplayText } from "@/components/DisplayText";
 import { cleanDraft, EventInfoFields, EventItemFields, type EventDraft } from "@/components/EventFields";
 import { FormScreen } from "@/components/FormScreen";
@@ -181,25 +182,7 @@ export default function AddEventScreen() {
       </View>
 
       <Field label="날짜를 안 적으면 이날로 넣어요">
-        <View style={styles.dateRow}>
-          <DateStep
-            label="하루 전"
-            icon="chevron-back"
-            onPress={() => dateOk && setPickedDate(addDays(defaultDate, -1))}
-          />
-          <Input
-            value={defaultDate}
-            onChangeText={setPickedDate}
-            autoCapitalize="none"
-            accessibilityLabel="기본 날짜"
-            style={styles.dateInput}
-          />
-          <DateStep
-            label="하루 뒤"
-            icon="chevron-forward"
-            onPress={() => dateOk && setPickedDate(addDays(defaultDate, 1))}
-          />
-        </View>
+        <DateStepper value={defaultDate} onChange={setPickedDate} label="기본 날짜" />
         {dateOk && (
           <AppText size={15} tone="ink-2" style={styles.dateLine}>
             {dayLineKo(defaultDate, today)}
@@ -360,28 +343,6 @@ function PredictedEvent({
   );
 }
 
-function DateStep({
-  label,
-  icon,
-  onPress,
-}: {
-  label: string;
-  icon: "chevron-back" | "chevron-forward";
-  onPress: () => void;
-}) {
-  const { colors } = useAppTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={[styles.step, { backgroundColor: colors["surface-2"] }]}
-    >
-      <Ionicons name={icon} size={18} color={colors.ink} />
-    </Pressable>
-  );
-}
-
 function datesValid({ startDate, endDate }: EventDraft): boolean {
   return isSupportedDate(startDate) && isSupportedDate(endDate) && endDate >= startDate;
 }
@@ -404,10 +365,7 @@ const styles = StyleSheet.create({
   textarea: { minHeight: 96, textAlignVertical: "top", fontSize: 18, lineHeight: 26 },
   examples: { marginTop: 18, gap: 12 },
   example: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 48 },
-  dateRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  dateInput: { flex: 1, textAlign: "center" },
   dateLine: { textAlign: "center" },
-  step: { width: 48, height: 48, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   result: { paddingTop: 14, paddingBottom: 28 },
   head: { paddingHorizontal: 22, gap: 3 },
   headLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
