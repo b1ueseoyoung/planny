@@ -5,7 +5,7 @@ import { computeMonthForecast } from "@planny/core/forecast";
 import { formatCompact, formatWon } from "@planny/core/format";
 import { boxMessages, buildMonthBox, defaultBoxItem, treatText, type BoxItem } from "@planny/core/month-box";
 import { useAppData } from "@planny/store";
-import { useIsFocused, useRouter } from "expo-router";
+import { useIsFocused, usePathname, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,6 +27,7 @@ export default function BoxScreen() {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const pathname = usePathname();
   const focused = useIsFocused();
   const reduceMotion = useReduceMotion();
 
@@ -166,7 +167,11 @@ export default function BoxScreen() {
         onClose={() => setExpenseModalVisible(false)}
         onSave={addTransaction}
       />
-      <OnboardingModal visible={!onboarded && !auth.loading} onPressLogin={() => router.push("/auth")} />
+      {/* 안내 창은 모든 화면 위에 뜬다. 로그인 화면이 열린 동안 닫아 두지 않으면 로그인 화면이 그 뒤에 가려진다 */}
+      <OnboardingModal
+        visible={!onboarded && !auth.loading && pathname !== "/auth"}
+        onPressLogin={() => router.push("/auth")}
+      />
     </View>
   );
 }
