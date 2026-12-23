@@ -2,7 +2,7 @@ import { formatWon } from "@planny/core/format";
 import { useAppData } from "@planny/store";
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Alert, Linking, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
 import { FormScreen } from "@/components/FormScreen";
@@ -362,6 +362,35 @@ export default function SettingsScreen() {
             </Pressable>
           </View>
         </View>
+      </View>
+      {/* 앱 정보 및 개인정보 처리방침 */}
+      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+        <AppText weight="semibold" size={16}>
+          앱 정보
+        </AppText>
+        <AppText size={13} tone="muted">
+          Planny v0.1.0 · 개인정보 수집·이용 및 계정 삭제 안내를 언제든 확인할 수 있어요.
+        </AppText>
+        <Pressable
+          onPress={() => {
+            const base = (process.env.EXPO_PUBLIC_AI_URL ?? "").trim().replace(/\/+$/, "");
+            if (!base) {
+              Alert.alert(
+                "개인정보 처리방침",
+                "웹 주소(EXPO_PUBLIC_AI_URL)가 설정되면 /privacy 페이지로 바로 이동할 수 있어요.",
+              );
+              return;
+            }
+            void Linking.openURL(`${base}/privacy`).catch(() => {
+              Alert.alert("열기 실패", "브라우저에서 개인정보 처리방침 페이지를 열지 못했어요.");
+            });
+          }}
+          style={[styles.outlineButton, { backgroundColor: colors["surface-2"], borderColor: colors.line }]}
+        >
+          <AppText weight="medium" size={14}>
+            개인정보 처리방침 보기
+          </AppText>
+        </Pressable>
       </View>
     </FormScreen>
   );
