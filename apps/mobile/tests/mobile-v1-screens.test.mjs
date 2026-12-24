@@ -276,3 +276,99 @@ test("모바일 AI 크레딧 조회기는 Bearer 토큰으로 잔여량을 읽�
   assert.equal(summary?.monthlyRemaining, 26);
   assert.equal(summary?.dailyPredictRemaining, 18);
 });
+
+test("모바일 결제 문자 파서는 기기 규칙으로 먼저 추출해 네트워크 호출을 아끼고, 비로그인에서는 서버로 문자를 보내지 않아요", async () => {
+  const { createMobileExpenseParser } = await import("../src/api/parse-expense.ts");
+  let fetchCalls = 0;
+  const parser = createMobileExpenseParser({
+    aiBaseUrl: "https://planny.example",
+    tokenStore: {
+      read: async () => ({ accessToken: "tok", refreshToken: "ref" }),
+      write: async () => {},
+      clear: async () => {},
+    },
+    fetchImpl: async () => {
+      fetchCalls++;
+      throw new Error("네트워크를 부르면 안 돼요");
+    },
+  });
+
+  // 1) 일반 카드 승인 문자는 로그인 상태에서도 기기 규칙으로 즉시 파싱(네트워크 0회)
+  const local = await parser(
+    {
+      text: "[Web발신]\n신한카드 승인 홍*동\n12/23 13:10\n15,800원 일시불\n스타벅스 강남점\n누적 120,000원",
+      defaultDate: "2026-12-23",
+      events: [],
+    },
+    true,
+  );
+  assert.equal(fetchCalls, 0);
+  assert.equal(local.source, "rules");
+  assert.equal(local.items.length, 1);
+  assert.equal(local.items[0].amount, 15_800);
+  assert.equal(local.items[0].category, "cafe");
+
+  // 2) 규칙으로 못 찾는 문자라도 비로그인 상태에서는 서버로 절대 전송하지 않는다
+  const unauth = await parser(
+    {
+      text: "친구한테 커피 값 송금함",
+      defaultDate: "2026-12-23",
+      events: [],
+    },
+    false,
+  );
+  assert.equal(fetchCalls, 0);
+  assert.equal(unauth.items.length, 0);
+  assert.equal(unauth.source, "rules");
+});
+
+test("모바일 결제 문자 파서는 규칙으로 못 찾은 로그인 요청만 AI 보조 추출을 부르고 401이면 1회 갱신해요", async () => {
+  const { createMobileExpenseParser } = await import("../src/api/parse-expense.ts");
+  let token = "expired-tok";
+  let calls = 0;
+  const parser = createMobileExpenseParser({
+    aiBaseUrl: "https://planny.example",
+    tokenStore: {
+      read: async () => ({ accessToken: token, refreshToken: "ref-1" }),
+      write: async () => {},
+      clear: async () => {},
+    },
+    refresher: {
+      refresh: async () => {
+        token = "fresh-tok";
+        return { kind: "ok", tokens: { accessToken: token, refreshToken: "ref-2" } };
+      },
+    },
+    fetchImpl: async (url, init) => {
+      calls++;
+      assert.equal(url, "https://planny.example/api/parse-expense");
+      const authHeader = new Headers(init?.headers).get("authorization");
+      if (authHeader === "Bearer expired-tok") {
+        return new Response("{}", { status: 401 });
+      }
+      assert.equal(authHeader, "Bearer fresh-tok");
+      return new Response(
+        JSON.stringify({
+          items: [{ date: "2026-12-23", merchant: "성수 브런치", amount: 24_000, category: "meal" }],
+          skippedCancelled: 0,
+          source: "ai",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+  });
+
+  const res = await parser(
+    {
+      text: "오늘 성수 브런치 이만사천원 씀",
+      defaultDate: "2026-12-23",
+      events: [],
+    },
+    true,
+  );
+  assert.equal(calls, 2);
+  assert.equal(res.source, "ai");
+  assert.equal(res.items.length, 1);
+  assert.equal(res.items[0].merchant, "성수 브런치");
+  assert.equal(res.items[0].amount, 24_000);
+});

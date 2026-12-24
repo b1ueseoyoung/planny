@@ -9,7 +9,7 @@ export const REQUEST_TIMEOUT_MS = 15_000;
 /** 기록 전체를 주고받거나 AI의 답을 기다리는 요청 */
 export const LONG_REQUEST_TIMEOUT_MS = 60_000;
 
-const LONG_REQUEST_PATHS = ["/api/v1/app-data", "/api/predict"];
+const LONG_REQUEST_PATHS = ["/api/v1/app-data", "/api/predict", "/api/parse-expense"];
 
 export function requestTimeoutMs(url: string): number {
   return LONG_REQUEST_PATHS.some((path) => url.endsWith(path)) ? LONG_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
