@@ -1,5 +1,5 @@
 // 쓴 돈을 적고 고치고 지우는 창. 홈, 하루 보기, 일정 상세가 함께 쓴다.
-// 새 지출을 적을 때는 '직접 적기'와 '문자 붙여넣기'를 한 창에서 전환할 수 있다.
+// 새 지출을 적을 때는 '직접 적기', '문자 붙여넣기', '영수증 촬영'을 한 창에서 전환할 수 있다.
 import { Ionicons } from "@expo/vector-icons";
 import { CATEGORY_LABEL } from "@planny/core/categories";
 import { dayLineKo, isSupportedDate } from "@planny/core/date";
@@ -8,21 +8,30 @@ import { formatWon } from "@planny/core/format";
 import { objectForSpend } from "@planny/core/month-box";
 import { CATEGORIES, type Category, type ISODate, type Transaction } from "@planny/core/types";
 import { useAppData } from "@planny/store";
-import { useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { Image, Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import type { MobileAiCreditSummary } from "@/api/ai-credits";
 import { ObjectImage } from "@/box/ObjectImage";
 import { AmountInput } from "@/components/AmountInput";
 import { AppText } from "@/components/AppText";
 import { DateStepper } from "@/components/DateStepper";
 import { Field, Input, WideButton } from "@/components/form";
-import { parseMobileExpenseText } from "@/platform/mobile-platform";
+import { fetchMobileAiCredits, parseMobileExpenseText, parseMobileReceiptImage } from "@/platform/mobile-platform";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import { BOTTOM_INSET } from "@/theme/insets";
 
 const MAX_AMOUNT = 100_000_000;
 const MAX_PASTE_LENGTH = 4000;
 
-type InputMode = "manual" | "paste";
+type InputMode = "manual" | "paste" | "receipt";
+
+interface SelectedReceiptImage {
+  uri: string;
+  base64: string;
+  mimeType: string | null;
+}
 
 export interface ExpenseDraft {
   date: ISODate;
@@ -63,6 +72,7 @@ function ExpenseEditorForm({
 }: ExpenseEditorModalProps) {
   const { data, today, auth } = useAppData();
   const { colors } = useAppTheme();
+  const router = useRouter();
 
   const [mode, setMode] = useState<InputMode>("manual");
   const [date, setDate] = useState<ISODate>(() => (editing ? editing.date : defaultDate));
@@ -80,7 +90,27 @@ function ExpenseEditorForm({
   const [parsedItems, setParsedItems] = useState<ParsedExpenseItem[]>([]);
   const [excludedIdx, setExcludedIdx] = useState<Record<number, boolean>>({});
 
+  const [receiptImage, setReceiptImage] = useState<SelectedReceiptImage | null>(null);
+  const [receiptLoading, setReceiptLoading] = useState(false);
+  const [receiptNotice, setReceiptNotice] = useState<string | null>(null);
+  const [receiptItems, setReceiptItems] = useState<ParsedExpenseItem[]>([]);
+  const [receiptExcludedIdx, setReceiptExcludedIdx] = useState<Record<number, boolean>>({});
+  const [credits, setCredits] = useState<MobileAiCreditSummary | null>(null);
+
+  useEffect(() => {
+    if (mode !== "receipt" || !auth.authenticated) return;
+    let active = true;
+    void fetchMobileAiCredits().then((summary) => {
+      if (active && summary) setCredits(summary);
+    });
+    return () => {
+      active = false;
+    };
+  }, [auth.authenticated, mode]);
+
   const selectedParsed = parsedItems.filter((_, idx) => !excludedIdx[idx]);
+  const selectedReceipt = receiptItems.filter((_, idx) => !receiptExcludedIdx[idx]);
+  const displayedCredits = auth.authenticated ? credits : null;
 
   const handleSave = () => {
     const cleanMerchant = merchant.trim();
@@ -142,6 +172,78 @@ function ExpenseEditorForm({
     setPasteNotice(parts.join(" · "));
   };
 
+  const analyzeReceipt = async (img: SelectedReceiptImage) => {
+    if (receiptLoading) return;
+    setReceiptLoading(true);
+    setReceiptNotice(null);
+    const res = await parseMobileReceiptImage(
+      {
+        imageBase64: img.base64,
+        mimeType: img.mimeType,
+        defaultDate,
+        events: data.events,
+      },
+      auth.authenticated,
+    );
+    setReceiptLoading(false);
+    if (res.credits) setCredits(res.credits);
+    setReceiptItems(res.items);
+    setReceiptExcludedIdx({});
+
+    if (res.items.length === 0) {
+      setReceiptNotice(res.notice ?? "영수증에서 결제 금액과 사용처를 찾지 못했어요");
+      return;
+    }
+    setReceiptNotice(res.notice ?? `AI가 영수증에서 ${res.items.length}건을 읽었어요`);
+  };
+
+  const pickReceipt = async (source: "camera" | "library") => {
+    if (receiptLoading) return;
+    setReceiptNotice(null);
+
+    if (source === "camera") {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        setReceiptNotice("카메라 권한이 필요해요. 기기 설정에서 Planny의 카메라 접근을 허용해 주세요");
+        return;
+      }
+    } else {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setReceiptNotice("사진 앨범 권한이 필요해요. 기기 설정에서 Planny의 사진 접근을 허용해 주세요");
+        return;
+      }
+    }
+
+    const pickerOptions: ImagePicker.ImagePickerOptions = {
+      mediaTypes: ["images"],
+      base64: true,
+      quality: 0.6,
+      allowsEditing: false,
+    };
+    const result =
+      source === "camera"
+        ? await ImagePicker.launchCameraAsync(pickerOptions)
+        : await ImagePicker.launchImageLibraryAsync(pickerOptions);
+
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    if (!asset.base64) {
+      setReceiptNotice("영수증 이미지 데이터를 읽지 못했어요. 다른 사진으로 시도해 주세요");
+      return;
+    }
+
+    const nextImg: SelectedReceiptImage = {
+      uri: asset.uri,
+      base64: asset.base64,
+      mimeType: asset.mimeType ?? null,
+    };
+    setReceiptImage(nextImg);
+    setReceiptItems([]);
+    setReceiptExcludedIdx({});
+    await analyzeReceipt(nextImg);
+  };
+
   const handleFillManualFromItem = (item: ParsedExpenseItem) => {
     setDate(isSupportedDate(item.date) ? item.date : defaultDate);
     setMerchant(item.merchant);
@@ -152,9 +254,9 @@ function ExpenseEditorForm({
     setMode("manual");
   };
 
-  const handleSaveSelectedParsed = () => {
-    if (selectedParsed.length === 0) return;
-    for (const item of selectedParsed) {
+  const saveItems = (items: ParsedExpenseItem[]) => {
+    if (items.length === 0) return;
+    for (const item of items) {
       onSave({
         date: isSupportedDate(item.date) ? item.date : defaultDate,
         merchant: item.merchant.trim().slice(0, 60),
@@ -168,6 +270,10 @@ function ExpenseEditorForm({
 
   const toggleParsedItem = (index: number) => {
     setExcludedIdx((prev) => ({ ...prev, [index]: !prev[index] }));
+  };
+
+  const toggleReceiptItem = (index: number) => {
+    setReceiptExcludedIdx((prev) => ({ ...prev, [index]: !prev[index] }));
   };
 
   return (
@@ -186,26 +292,33 @@ function ExpenseEditorForm({
 
         {!editing && (
           <View style={[styles.modeSwitch, { backgroundColor: colors["surface-2"] }]}>
-            <Pressable
-              onPress={() => setMode("manual")}
-              accessibilityRole="button"
-              accessibilityState={{ selected: mode === "manual" }}
-              style={[styles.modeTab, mode === "manual" && { backgroundColor: colors.surface }]}
-            >
-              <AppText weight={mode === "manual" ? "bold" : "medium"} size={14} tone={mode === "manual" ? "ink" : "ink-2"}>
-                직접 적기
-              </AppText>
-            </Pressable>
-            <Pressable
-              onPress={() => setMode("paste")}
-              accessibilityRole="button"
-              accessibilityState={{ selected: mode === "paste" }}
-              style={[styles.modeTab, mode === "paste" && { backgroundColor: colors.surface }]}
-            >
-              <AppText weight={mode === "paste" ? "bold" : "medium"} size={14} tone={mode === "paste" ? "ink" : "ink-2"}>
-                문자 붙여넣기
-              </AppText>
-            </Pressable>
+            {(
+              [
+                { id: "manual", label: "직접 적기" },
+                { id: "paste", label: "문자 붙여넣기" },
+                { id: "receipt", label: "영수증 촬영" },
+              ] as const
+            ).map((tab) => {
+              const active = mode === tab.id;
+              return (
+                <Pressable
+                  key={tab.id}
+                  onPress={() => setMode(tab.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={[styles.modeTab, active && { backgroundColor: colors.surface }]}
+                >
+                  <AppText
+                    weight={active ? "bold" : "medium"}
+                    size={13}
+                    tone={active ? "ink" : "ink-2"}
+                    numberOfLines={1}
+                  >
+                    {tab.label}
+                  </AppText>
+                </Pressable>
+              );
+            })}
           </View>
         )}
 
@@ -287,7 +400,7 @@ function ExpenseEditorForm({
               <WideButton label={editing ? "바꾼 내용 저장" : "상자에 넣기"} onPress={handleSave} style={styles.flex} />
             </View>
           </>
-        ) : (
+        ) : mode === "paste" ? (
           <>
             <ScrollView
               keyboardShouldPersistTaps="handled"
@@ -330,45 +443,13 @@ function ExpenseEditorForm({
               )}
 
               {parsedItems.length > 0 && (
-                <View style={styles.parsedList}>
-                  {parsedItems.map((item, idx) => {
-                    const checked = !excludedIdx[idx];
-                    return (
-                      <Pressable
-                        key={`${item.date}-${item.merchant}-${item.amount}-${idx}`}
-                        onPress={() => toggleParsedItem(idx)}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked }}
-                        style={[
-                          styles.parsedRow,
-                          {
-                            backgroundColor: colors["surface-2"],
-                            opacity: checked ? 1 : 0.45,
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name={checked ? "checkbox" : "square-outline"}
-                          size={20}
-                          color={checked ? colors["primary-fill"] : colors.muted}
-                        />
-                        <ObjectImage object={objectForSpend(item.category, item.merchant)} size={38} />
-                        <View style={styles.parsedInfo}>
-                          <AppText weight="semibold" size={15} numberOfLines={1}>
-                            {item.merchant}
-                          </AppText>
-                          <AppText size={13} tone="muted" numberOfLines={1}>
-                            {dayLineKo(item.date, today)} · {CATEGORY_LABEL[item.category]}
-                            {!defaultEventId && item.eventTitle ? ` · ${item.eventTitle}` : ""}
-                          </AppText>
-                        </View>
-                        <AppText weight="bold" size={15}>
-                          {formatWon(item.amount)}
-                        </AppText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <ParsedItemsList
+                  items={parsedItems}
+                  excluded={excludedIdx}
+                  today={today}
+                  hideEventTitle={Boolean(defaultEventId)}
+                  onToggle={toggleParsedItem}
+                />
               )}
             </ScrollView>
 
@@ -391,7 +472,161 @@ function ExpenseEditorForm({
                         : "담을 내역을 골라 주세요"
                   }
                   disabled={selectedParsed.length === 0}
-                  onPress={handleSaveSelectedParsed}
+                  onPress={() => saveItems(selectedParsed)}
+                  style={styles.flex}
+                />
+              </View>
+            )}
+          </>
+        ) : (
+          <>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.form}
+            >
+              {displayedCredits && (
+                <View style={[styles.creditPill, { backgroundColor: colors["surface-2"] }]}>
+                  <Ionicons name="sparkles" size={13} color={colors.ai} />
+                  <AppText weight="semibold" size={12} tone="ai">
+                    이번 달 AI 크레딧 {displayedCredits.monthlyRemaining}/{displayedCredits.monthlyLimit}
+                  </AppText>
+                </View>
+              )}
+
+              {!auth.authenticated ? (
+                <View style={[styles.authNoticeCard, { backgroundColor: colors["surface-2"] }]}>
+                  <Ionicons name="receipt-outline" size={28} color={colors.ai} />
+                  <AppText weight="bold" size={16}>
+                    로그인하면 영수증을 바로 읽어요
+                  </AppText>
+                  <AppText size={14} tone="ink-2" style={styles.authNoticeText}>
+                    영수증 사진에서 상호명·금액·날짜를 AI가 자동으로 정리해 드려요. 비로그인 상태에서는 사진이 외부로
+                    전송되지 않아요.
+                  </AppText>
+                  <View style={styles.authNoticeActions}>
+                    <WideButton
+                      label="로그인하러 가기"
+                      onPress={() => {
+                        onClose();
+                        router.push("/auth");
+                      }}
+                      style={styles.flex}
+                    />
+                  </View>
+                </View>
+              ) : (
+                <>
+                  <View style={styles.pickerRow}>
+                    <Pressable
+                      onPress={() => void pickReceipt("camera")}
+                      disabled={receiptLoading}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.pickerCard,
+                        {
+                          backgroundColor: colors["surface-2"],
+                          opacity: receiptLoading ? 0.55 : pressed ? 0.8 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="camera-outline" size={26} color={colors.ink} />
+                      <AppText weight="semibold" size={14}>
+                        카메라로 찍기
+                      </AppText>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => void pickReceipt("library")}
+                      disabled={receiptLoading}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.pickerCard,
+                        {
+                          backgroundColor: colors["surface-2"],
+                          opacity: receiptLoading ? 0.55 : pressed ? 0.8 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="images-outline" size={26} color={colors.ink} />
+                      <AppText weight="semibold" size={14}>
+                        앨범에서 고르기
+                      </AppText>
+                    </Pressable>
+                  </View>
+
+                  <AppText size={13} tone="muted">
+                    사진은 지출 항목 추출에만 쓰이며 서버에 저장되지 않아요 · 인식 실패 시 크레딧은 차감되지 않아요
+                  </AppText>
+
+                  {receiptImage && (
+                    <View style={[styles.previewBox, { backgroundColor: colors["surface-2"] }]}>
+                      <Image
+                        source={{ uri: receiptImage.uri }}
+                        style={styles.previewImage}
+                        resizeMode="cover"
+                        accessibilityLabel="선택한 영수증 사진 미리보기"
+                      />
+                      <View style={styles.previewFooter}>
+                        <AppText size={13} tone="ink-2" style={styles.flex}>
+                          {receiptLoading ? "AI가 영수증을 읽고 있어요…" : "선택한 영수증"}
+                        </AppText>
+                        <Pressable
+                          onPress={() => void analyzeReceipt(receiptImage)}
+                          disabled={receiptLoading}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                        >
+                          <AppText weight="semibold" size={13} tone="primary">
+                            다시 읽기
+                          </AppText>
+                        </Pressable>
+                      </View>
+                    </View>
+                  )}
+
+                  {receiptNotice && (
+                    <AppText
+                      size={14}
+                      tone={receiptItems.length > 0 ? "ink-2" : "muted"}
+                      accessibilityLiveRegion="polite"
+                    >
+                      {receiptNotice}
+                    </AppText>
+                  )}
+
+                  {receiptItems.length > 0 && (
+                    <ParsedItemsList
+                      items={receiptItems}
+                      excluded={receiptExcludedIdx}
+                      today={today}
+                      hideEventTitle={Boolean(defaultEventId)}
+                      onToggle={toggleReceiptItem}
+                    />
+                  )}
+                </>
+              )}
+            </ScrollView>
+
+            {auth.authenticated && receiptItems.length > 0 && (
+              <View style={styles.buttons}>
+                {selectedReceipt.length === 1 && (
+                  <WideButton
+                    label="직접 고치기"
+                    kind="sub"
+                    onPress={() => handleFillManualFromItem(selectedReceipt[0])}
+                    style={styles.delete}
+                  />
+                )}
+                <WideButton
+                  label={
+                    selectedReceipt.length === 1
+                      ? "상자에 넣기"
+                      : selectedReceipt.length > 1
+                        ? `${selectedReceipt.length}건 상자에 넣기`
+                        : "담을 내역을 골라 주세요"
+                  }
+                  disabled={selectedReceipt.length === 0}
+                  onPress={() => saveItems(selectedReceipt)}
                   style={styles.flex}
                 />
               </View>
@@ -400,6 +635,63 @@ function ExpenseEditorForm({
         )}
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+function ParsedItemsList({
+  items,
+  excluded,
+  today,
+  hideEventTitle,
+  onToggle,
+}: {
+  items: ParsedExpenseItem[];
+  excluded: Record<number, boolean>;
+  today: ISODate;
+  hideEventTitle: boolean;
+  onToggle: (index: number) => void;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <View style={styles.parsedList}>
+      {items.map((item, idx) => {
+        const checked = !excluded[idx];
+        return (
+          <Pressable
+            key={`${item.date}-${item.merchant}-${item.amount}-${idx}`}
+            onPress={() => onToggle(idx)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked }}
+            style={[
+              styles.parsedRow,
+              {
+                backgroundColor: colors["surface-2"],
+                opacity: checked ? 1 : 0.45,
+              },
+            ]}
+          >
+            <Ionicons
+              name={checked ? "checkbox" : "square-outline"}
+              size={20}
+              color={checked ? colors["primary-fill"] : colors.muted}
+            />
+            <ObjectImage object={objectForSpend(item.category, item.merchant)} size={38} />
+            <View style={styles.parsedInfo}>
+              <AppText weight="semibold" size={15} numberOfLines={1}>
+                {item.merchant}
+              </AppText>
+              <AppText size={13} tone="muted" numberOfLines={1}>
+                {dayLineKo(item.date, today)} · {CATEGORY_LABEL[item.category]}
+                {!hideEventTitle && item.eventTitle ? ` · ${item.eventTitle}` : ""}
+              </AppText>
+            </View>
+            <AppText weight="bold" size={15}>
+              {formatWon(item.amount)}
+            </AppText>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -465,6 +757,41 @@ const styles = StyleSheet.create({
   categories: { flexDirection: "row", flexWrap: "wrap", rowGap: 4 },
   category: { width: "25%", alignItems: "center", gap: 3, borderRadius: 10, paddingVertical: 7, paddingHorizontal: 4 },
   pasteInput: { minHeight: 112, textAlignVertical: "top", lineHeight: 22 },
+  creditPill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  authNoticeCard: {
+    borderRadius: 14,
+    padding: 18,
+    gap: 10,
+    alignItems: "flex-start",
+  },
+  authNoticeText: { lineHeight: 21 },
+  authNoticeActions: { flexDirection: "row", width: "100%", marginTop: 4 },
+  pickerRow: { flexDirection: "row", gap: 10 },
+  pickerCard: {
+    flex: 1,
+    borderRadius: 14,
+    paddingVertical: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  previewBox: { borderRadius: 14, overflow: "hidden" },
+  previewImage: { width: "100%", height: 170 },
+  previewFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 8,
+  },
   parsedList: { gap: 8 },
   parsedRow: {
     flexDirection: "row",
