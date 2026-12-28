@@ -51,6 +51,13 @@ function RootNavigator() {
             headerBackTitle: "뒤로",
           }}
         />
+        <Stack.Screen
+          name="chat"
+          options={{
+            title: "",
+            headerBackTitle: "뒤로",
+          }}
+        />
       </Stack>
     </>
   );
