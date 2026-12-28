@@ -4,11 +4,18 @@
 // - 확인창: React Native Alert.alert
 // - 포그라운드 복귀 감지: AppState ("active")
 
+import type { ChatRequest } from "@planny/core/assistant/types";
 import type { AppPlatform } from "@planny/core/platform";
 import type { PredictRequest, PredictResponse } from "@planny/core/types";
 import * as Crypto from "expo-crypto";
 import { Alert, AppState } from "react-native";
+import { createMobileChatClient, type MobileChatResponse } from "../api/ai-chat";
 import { createMobileAiCreditsFetcher, type MobileAiCreditSummary } from "../api/ai-credits";
+import {
+  createMobileInsightsCoach,
+  type MobileInsightsCoachRequest,
+  type MobileInsightsCoachResponse,
+} from "../api/ai-insights";
 import { createMobileApi, normalizeApiBaseUrl } from "../api/mobile-api";
 import {
   createMobileExpenseParser,
@@ -46,6 +53,10 @@ let cachedPlatform: AppPlatform | null = null;
 let cachedPredictor: ((req: PredictRequest, authenticated: boolean) => Promise<PredictResponse>) | null = null;
 let cachedExpenseParser:
   | ((req: MobileParseExpenseRequest, authenticated: boolean) => Promise<MobileParseExpenseResponse>)
+  | null = null;
+let cachedChatClient: ((req: ChatRequest, authenticated: boolean) => Promise<MobileChatResponse>) | null = null;
+let cachedInsightsCoach:
+  | ((req: MobileInsightsCoachRequest, authenticated: boolean) => Promise<MobileInsightsCoachResponse>)
   | null = null;
 let cachedCreditsFetcher: (() => Promise<MobileAiCreditSummary | null>) | null = null;
 
@@ -111,6 +122,33 @@ export function parseMobileExpenseText(
     });
   }
   return cachedExpenseParser(req, authenticated);
+}
+
+/** 로그인 시 AI 질문(크레딧 연동), 비로그인·미설정 시 기기 내 규칙 분석으로 답한다 */
+export function askMobileAiChat(req: ChatRequest, authenticated: boolean): Promise<MobileChatResponse> {
+  if (!cachedChatClient) {
+    cachedChatClient = createMobileChatClient({
+      aiBaseUrl: getConfiguredAiUrl(),
+      tokenStore: mobileTokenStore,
+      refresher: getSharedRefresher(),
+    });
+  }
+  return cachedChatClient(req, authenticated);
+}
+
+/** 소비 분석 AI 한 줄 코칭을 요청한다 (비로그인·미설정 시 기기 규칙 요약 반환) */
+export function fetchMobileInsightsCoaching(
+  req: MobileInsightsCoachRequest,
+  authenticated: boolean,
+): Promise<MobileInsightsCoachResponse> {
+  if (!cachedInsightsCoach) {
+    cachedInsightsCoach = createMobileInsightsCoach({
+      aiBaseUrl: getConfiguredAiUrl(),
+      tokenStore: mobileTokenStore,
+      refresher: getSharedRefresher(),
+    });
+  }
+  return cachedInsightsCoach(req, authenticated);
 }
 
 /** 로그인 사용자의 이번 달 AI 크레딧 잔여량과 오늘 일정 예상 한도를 조회한다 */

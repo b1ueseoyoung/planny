@@ -372,3 +372,197 @@ test("모바일 결제 문자 파서는 규칙으로 못 찾은 로그인 요청
   assert.equal(res.items[0].merchant, "성수 브런치");
   assert.equal(res.items[0].amount, 24_000);
 });
+
+test("모바일 AI 질문 클라이언트는 비로그인 시 서버 전송 없이 기기 안에서 질문과 일정 추가 제안을 처리해요", async () => {
+  const { createMobileChatClient } = await import("../src/api/ai-chat.ts");
+  let fetchCalls = 0;
+  const ask = createMobileChatClient({
+    aiBaseUrl: "https://planny.example",
+    tokenStore: createMemoryTokenStore(),
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      throw new Error("비로그인 상태에서는 서버로 데이터를 보내면 안 돼요");
+    },
+  });
+
+  const today = "2026-12-23";
+  const data = createMockData(today);
+
+  const general = await ask({ question: "이번 달 예산 얼마나 남았어?", today, data }, false);
+  assert.equal(fetchCalls, 0);
+  assert.equal(general.source, "rules");
+  assert.ok(general.reply.length > 0);
+  assert.match(general.notice ?? "", /서버 전송 없이/);
+
+  const createEv = await ask({ question: "이번 주 토요일 성수동 친구 모임 일정 추가해 줘", today, data }, false);
+  assert.equal(fetchCalls, 0);
+  assert.equal(createEv.source, "rules");
+  assert.equal(createEv.intent, "create_event");
+  assert.ok(createEv.suggestedEvent);
+  assert.ok(createEv.suggestedEvent.estimatedTotal > 0);
+});
+
+test("모바일 AI 질문 클라이언트는 로그인 시 Bearer로 호출해 401이면 1회 갱신하고, 네트워크 오류면 로컬 규칙으로 대체해요", async () => {
+  const { createMobileChatClient } = await import("../src/api/ai-chat.ts");
+  const backing = new Map([
+    [ACCESS_TOKEN_KEY, "chat_expired"],
+    [REFRESH_TOKEN_KEY, "chat_ref_1"],
+  ]);
+  const tokenStore = createMemoryTokenStore(backing);
+  let calls = 0;
+  let refreshes = 0;
+
+  const fetchImpl = async (url, init) => {
+    if (url.endsWith("/api/v1/auth/refresh")) {
+      refreshes += 1;
+      return jsonRes({ accessToken: "chat_fresh", refreshToken: "chat_ref_2" });
+    }
+    if (url.endsWith("/api/chat")) {
+      calls += 1;
+      const auth = new Headers(init?.headers).get("Authorization");
+      if (auth === "Bearer chat_expired") return jsonRes({ code: "INVALID_TOKEN" }, 401);
+      assert.equal(auth, "Bearer chat_fresh");
+      return jsonRes({
+        reply: "이번 주에 3만 원대 약속 하나는 여유 있어요.",
+        intent: "can_i_afford",
+        source: "ai",
+        notice: null,
+        links: [],
+        followUps: ["이번 달 가장 많이 쓴 카테고리는?"],
+        credits: {
+          monthlyLimit: 30,
+          monthlyUsed: 3,
+          monthlyRemaining: 27,
+          resetDate: "2027-01-01",
+          dailyPredictLimit: 20,
+          dailyPredictUsed: 1,
+          dailyPredictRemaining: 19,
+        },
+      });
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+
+  const refresher = createSingleFlightRefresher({
+    baseUrl: "https://api.planny.test",
+    tokenStore,
+    fetchImpl,
+  });
+  const ask = createMobileChatClient({
+    aiBaseUrl: "https://web.planny.test",
+    tokenStore,
+    refresher,
+    fetchImpl,
+  });
+
+  const today = "2026-12-23";
+  const data = createMockData(today);
+  const res = await ask({ question: "이번 주에 약속 하나 더 잡아도 될까?", today, data }, true);
+  assert.equal(refreshes, 1);
+  assert.equal(calls, 2);
+  assert.equal(res.source, "ai");
+  assert.equal(res.credits?.monthlyRemaining, 27);
+
+  // 네트워크 오류 시 기기 규칙 답변으로 자연스럽게 대체한다
+  const offlineAsk = createMobileChatClient({
+    aiBaseUrl: "https://web.planny.test",
+    tokenStore,
+    fetchImpl: async () => {
+      throw new Error("network down");
+    },
+  });
+  const fallback = await offlineAsk({ question: "이번 달 예산 어때?", today, data }, true);
+  assert.equal(fallback.source, "rules");
+  assert.ok(fallback.reply.length > 0);
+  assert.match(fallback.notice ?? "", /연결하지 못해/);
+});
+
+test("모바일 AI 소비 코칭 클라이언트는 비로그인 로컬·로그인 401 갱신·네트워크 실패 대체를 정확히 처리해요", async () => {
+  const { createMobileInsightsCoach } = await import("../src/api/ai-insights.ts");
+  const sampleReq = {
+    days: 30,
+    total: 820_000,
+    previousTotal: 750_000,
+    topCategories: [{ label: "식사", amount: 310_000, sharePercent: 38 }],
+    monthPaceDiff: 45_000,
+    accuracyScore: 86,
+    fallbackNarrative: "최근 30일 동안 식사를 가장 많이 썼어요.",
+  };
+
+  // 1) 비로그인: 네트워크 0회 + 기본 규칙 요약
+  let unauthCalls = 0;
+  const unauthCoach = createMobileInsightsCoach({
+    aiBaseUrl: "https://web.planny.test",
+    tokenStore: createMemoryTokenStore(),
+    fetchImpl: async () => {
+      unauthCalls += 1;
+      throw new Error("비로그인 상태에서는 서버를 호출하면 안 돼요");
+    },
+  });
+  const local = await unauthCoach(sampleReq, false);
+  assert.equal(unauthCalls, 0);
+  assert.equal(local.source, "rules");
+  assert.equal(local.summary, sampleReq.fallbackNarrative);
+
+  // 2) 로그인: 401 1회 갱신 후 AI 요약 + 크레딧 수신
+  const backing = new Map([
+    [ACCESS_TOKEN_KEY, "ins_expired"],
+    [REFRESH_TOKEN_KEY, "ins_ref_1"],
+  ]);
+  const tokenStore = createMemoryTokenStore(backing);
+  let calls = 0;
+  const fetchImpl = async (url, init) => {
+    if (url.endsWith("/api/v1/auth/refresh")) {
+      return jsonRes({ accessToken: "ins_fresh", refreshToken: "ins_ref_2" });
+    }
+    if (url.endsWith("/api/insights/summary")) {
+      calls += 1;
+      const auth = new Headers(init?.headers).get("Authorization");
+      if (auth === "Bearer ins_expired") return jsonRes({ code: "INVALID_TOKEN" }, 401);
+      assert.equal(auth, "Bearer ins_fresh");
+      return jsonRes({
+        summary: "이번 달 외식 속도가 지난달보다 살짝 빨라요. 주말 약속만 한 번 조절하면 여유로워져요.",
+        source: "ai",
+        notice: null,
+        credits: {
+          monthlyLimit: 30,
+          monthlyUsed: 4,
+          monthlyRemaining: 26,
+          resetDate: "2027-01-01",
+          dailyPredictLimit: 20,
+          dailyPredictUsed: 1,
+          dailyPredictRemaining: 19,
+        },
+      });
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+
+  const refresher = createSingleFlightRefresher({
+    baseUrl: "https://api.planny.test",
+    tokenStore,
+    fetchImpl,
+  });
+  const coach = createMobileInsightsCoach({
+    aiBaseUrl: "https://web.planny.test",
+    tokenStore,
+    refresher,
+    fetchImpl,
+  });
+  const aiRes = await coach(sampleReq, true);
+  assert.equal(calls, 2);
+  assert.equal(aiRes.source, "ai");
+  assert.equal(aiRes.credits?.monthlyRemaining, 26);
+
+  // 3) 네트워크 오류 시 기본 규칙 요약으로 대체
+  const offlineCoach = createMobileInsightsCoach({
+    aiBaseUrl: "https://web.planny.test",
+    tokenStore,
+    fetchImpl: async () => {
+      throw new Error("timeout");
+    },
+  });
+  const offlineRes = await offlineCoach(sampleReq, true);
+  assert.equal(offlineRes.source, "rules");
+  assert.equal(offlineRes.summary, sampleReq.fallbackNarrative);
+});

@@ -121,6 +121,22 @@ export default function BoxScreen() {
         onNext={() => setMessageIndex((prev) => (prev + 1) % messages.length)}
       />
 
+      <View style={styles.askRow}>
+        <Pressable
+          onPress={() => router.push("/chat")}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityHint="AI에게 이번 달 예산과 소비를 물어봐요"
+          style={({ pressed }) => [styles.askButton, pressed && styles.askPressed]}
+        >
+          <Ionicons name="sparkles" size={14} color={colors.ai} />
+          <AppText weight="semibold" size={14} tone="ai">
+            왜 그런지 물어보기
+          </AppText>
+          <Ionicons name="chevron-forward" size={14} color={colors.ai} />
+        </Pressable>
+      </View>
+
       <DashedLine color={over ? colors.critical : colors["ink-2"]} />
       <View style={styles.boxArea}>
         <MonthBoxView
@@ -215,6 +231,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
   },
   budget: { flex: 1 },
+  askRow: { paddingHorizontal: 22, paddingBottom: 10, alignItems: "flex-start" },
+  askButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 4 },
+  askPressed: { opacity: 0.7 },
   boxArea: { flex: 1 },
   legend: { position: "absolute", left: 22, right: 22, top: 8 },
   bar: {
