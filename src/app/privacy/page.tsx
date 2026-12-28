@@ -77,8 +77,9 @@ export default function PrivacyPage() {
               집계 지표 요약
             </li>
             <li>
-              <strong className="text-ink">결제 문자 보조 추출 · 영수증 인식(추후 제공):</strong> 사용자가 직접
-              붙여넣거나 촬영해 요청한 문자·영수증 내용
+              <strong className="text-ink">결제 문자 보조 추출 · 영수증 인식:</strong> 사용자가 직접 붙여넣거나
+              촬영·선택해 요청한 문자·영수증 사진(영수증 사진은 지출 항목 추출에만 메모리에서 일시적으로 사용되며
+              Planny 서버나 DB에 저장하지 않습니다)
             </li>
             <li>이메일, 비밀번호, 계정 식별자(ID)는 외부 AI 제공자로 전송하지 않습니다.</li>
             <li>
