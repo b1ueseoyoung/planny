@@ -164,6 +164,19 @@ export default function CalendarScreen() {
           <AppText size={15} tone="ink-2" style={styles.summaryDetail}>
             {summary.detail}
           </AppText>
+          <Pressable
+            onPress={() => router.push("/insights")}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityHint="최근 소비 패턴과 AI 코칭을 확인해요"
+            style={({ pressed }) => [styles.insightsLink, pressed && styles.pressed]}
+          >
+            <Ionicons name="stats-chart" size={14} color={colors.primary} />
+            <AppText weight="semibold" size={14} tone="primary">
+              소비 분석 보기
+            </AppText>
+            <Ionicons name="chevron-forward" size={14} color={colors.primary} />
+          </Pressable>
         </View>
 
         <CalendarSection
@@ -405,6 +418,14 @@ const styles = StyleSheet.create({
   weekTitle: { paddingLeft: 8 },
   summary: { paddingHorizontal: 22, paddingTop: 10, paddingBottom: 18, gap: 2 },
   summaryDetail: { lineHeight: 22, marginTop: 2 },
+  insightsLink: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 8,
+    paddingVertical: 4,
+  },
   panel: { marginTop: 14, paddingTop: 20, paddingBottom: 22, gap: 16 },
   panelText: { paddingHorizontal: 22, gap: 2 },
   actions: { flexDirection: "row", gap: 10, paddingHorizontal: 22 },
