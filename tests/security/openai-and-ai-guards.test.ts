@@ -243,7 +243,7 @@ test("배포 환경(PLANNY_SERVER_URL 설정)에서 미인증 요청은 /api/cha
 });
 
 test("callOpenAiStructured가 imageDataUrl이 주어지면 Vision 멀티모달 content 배열을 전송해요", async () => {
-  let capturedBody: Record<string, unknown> | null = null;
+  const capturedBodies: Record<string, unknown>[] = [];
   const res = await callOpenAiStructured({
     apiKey: "sk-vision-test",
     system: "영수증 파서",
@@ -253,7 +253,7 @@ test("callOpenAiStructured가 imageDataUrl이 주어지면 Vision 멀티모달 c
     jsonSchema: { type: "object", properties: { ok: { type: "boolean" } } },
     maxCompletionTokens: 200,
     fetchImpl: async (_url, init) => {
-      capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
       return Response.json({
         choices: [{ message: { content: JSON.stringify({ ok: true }) } }],
       });
@@ -261,8 +261,8 @@ test("callOpenAiStructured가 imageDataUrl이 주어지면 Vision 멀티모달 c
   });
 
   assert.deepEqual(res, { ok: true });
-  assert.ok(capturedBody);
-  const messages = capturedBody.messages as Array<{ role: string; content: unknown }>;
+  assert.equal(capturedBodies.length, 1);
+  const messages = capturedBodies[0].messages as Array<{ role: string; content: unknown }>;
   assert.equal(messages.length, 2);
   assert.ok(Array.isArray(messages[1].content));
   const parts = messages[1].content as Array<{ type: string; text?: string; image_url?: { url: string } }>;
