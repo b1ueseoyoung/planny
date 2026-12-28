@@ -1,0 +1,96 @@
+# Android 설치용 APK(Release)를 GitHub Actions에서 직접 빌드해 아티팩트로 내려받을 수 있게 한다.
+# - 수동 실행(workflow_dispatch)으로 언제든 최신 main 기준 APK를 생성할 수 있다.
+# - 네이티브 Android 플러그인(apps/mobile/plugins/**)이나 이 워크플로가 바뀐 PR에서는 자동으로 실제 Gradle 컴파일을 검증한다.
+# - 액션은 커밋 SHA로 고정하고, 버전은 Dependabot이 올린다.
+name: Android APK 빌드
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "EXPO_PUBLIC_API_URL (비워 두면 저장소 변수 또는 오프라인 단독 모드)"
+        required: false
+        type: string
+        default: ""
+      ai_url:
+        description: "EXPO_PUBLIC_AI_URL (비워 두면 저장소 변수 또는 오프라인 단독 모드)"
+        required: false
+        type: string
+        default: ""
+      universal:
+        description: "모든 ABI 포함 빌드 여부 (끄면 arm64-v8a 단일 빌드로 빠르고 가벼움)"
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - ".github/workflows/android-apk.yml"
+      - "apps/mobile/plugins/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-apk:
+    name: Android Release APK 빌드
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CI: "1"
+      EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.EXPO_PUBLIC_API_URL }}
+      EXPO_PUBLIC_AI_URL: ${{ inputs.ai_url || vars.EXPO_PUBLIC_AI_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: 모바일 의존성 설치
+        working-directory: apps/mobile
+        run: npm ci
+
+      - name: Expo Android 네이티브 프로젝트 생성 (prebuild)
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --clean
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: false
+
+      - name: Android Release APK 빌드
+        working-directory: apps/mobile/android
+        run: |
+          if [ "${{ inputs.universal }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon
+          else
+            ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+          fi
+
+      - name: APK 파일 정리 및 크기 확인
+        working-directory: apps/mobile
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk dist/planny-android.apk
+          ls -lh dist/planny-android.apk
+
+      - name: APK 아티팩트 업로드
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: planny-android-apk
+          path: apps/mobile/dist/planny-android.apk
+          retention-days: 30
+          if-no-files-found: error
