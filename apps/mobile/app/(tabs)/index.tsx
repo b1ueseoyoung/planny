@@ -15,6 +15,7 @@ import { AppText } from "@/components/AppText";
 import { DashedLine } from "@/components/DashedLine";
 import { ExpenseEditorModal } from "@/components/ExpenseEditorModal";
 import { OnboardingModal } from "@/components/OnboardingModal";
+import { usePaymentInbox } from "@/hooks/usePaymentInbox";
 import { useReduceMotion } from "@/hooks/useReduceMotion";
 import { useAppTheme } from "@/theme/ThemeProvider";
 
@@ -24,6 +25,7 @@ const MESSAGE_MS = 5000;
 export default function BoxScreen() {
   const { data, today, fixedExpenses, savedGoals, monthlyBudgets, dailyBaseline, onboarded, auth, addTransaction } =
     useAppData();
+  const { items: pendingPayments } = usePaymentInbox();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -135,6 +137,24 @@ export default function BoxScreen() {
           </AppText>
           <Ionicons name="chevron-forward" size={14} color={colors.ai} />
         </Pressable>
+
+        {pendingPayments.length > 0 && (
+          <Pressable
+            onPress={() => router.push("/payment-inbox")}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityHint="결제 알림에서 감지된 지출을 확인해요"
+            style={({ pressed }) => [
+              styles.pendingBadge,
+              { backgroundColor: colors["primary-soft"], opacity: pressed ? 0.75 : 1 },
+            ]}
+          >
+            <AppText weight="bold" size={13} tone="primary">
+              확인할 결제 {pendingPayments.length}건
+            </AppText>
+            <Ionicons name="chevron-forward" size={13} color={colors.primary} />
+          </Pressable>
+        )}
       </View>
 
       <DashedLine color={over ? colors.critical : colors["ink-2"]} />
@@ -231,9 +251,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
   },
   budget: { flex: 1 },
-  askRow: { paddingHorizontal: 22, paddingBottom: 10, alignItems: "flex-start" },
+  askRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 22,
+    paddingBottom: 10,
+  },
   askButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 4 },
   askPressed: { opacity: 0.7 },
+  pendingBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
   boxArea: { flex: 1 },
   legend: { position: "absolute", left: 22, right: 22, top: 8 },
   bar: {

@@ -3,16 +3,19 @@ import { Ionicons } from "@expo/vector-icons";
 import { dailyBaselineTotal, hasDailyBaseline } from "@planny/core/daily-baseline";
 import { formatDateKo, isSupportedDate } from "@planny/core/date";
 import { formatWon } from "@planny/core/format";
+import { PAYMENT_APP_ALLOWLIST } from "@planny/core/payment-inbox";
 import { useAppData } from "@planny/store";
 import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { Alert, Linking, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { MobileAiCreditSummary } from "@/api/ai-credits";
 import { AmountInput } from "@/components/AmountInput";
 import { AppText } from "@/components/AppText";
 import { FormScreen } from "@/components/FormScreen";
 import { Chip, Field, Input, WideButton } from "@/components/form";
+import { usePaymentInbox } from "@/hooks/usePaymentInbox";
+import { getPaymentNotificationBridge } from "@/native/payment-notification-runtime";
 import { fetchMobileAiCredits } from "@/platform/mobile-platform";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import type { ThemePreference } from "@/theme/colors";
@@ -48,6 +51,10 @@ export default function SettingsScreen() {
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
 
   const [aiCredits, setAiCredits] = useState<MobileAiCreditSummary | null>(null);
+  const { settings: paymentSettings, items: pendingPayments, store: paymentStore } = usePaymentInbox();
+  const [notifPermissionGranted, setNotifPermissionGranted] = useState(false);
+  const paymentBridge = getPaymentNotificationBridge();
+  const nativeListenerAvailable = paymentBridge.isAvailable();
 
   // 다른 탭에서 AI를 쓰고 돌아오면 남은 개수가 바뀌므로, 설정을 열 때마다 다시 불러온다
   useEffect(() => {
@@ -60,6 +67,17 @@ export default function SettingsScreen() {
       active = false;
     };
   }, [auth.authenticated, focused]);
+
+  useEffect(() => {
+    if (!focused || !nativeListenerAvailable) return;
+    let active = true;
+    void paymentBridge.isPermissionGranted().then((granted) => {
+      if (active) setNotifPermissionGranted(granted);
+    });
+    return () => {
+      active = false;
+    };
+  }, [focused, nativeListenerAvailable, paymentBridge]);
 
   // 저장했다는 안내는 잠깐만 보여 준다. 계속 두면 로그아웃한 뒤에도 남는다
   useEffect(() => {
@@ -325,6 +343,77 @@ export default function SettingsScreen() {
         )}
       </Section>
 
+      <Section title="결제 알림 자동 기록">
+        <View style={styles.chips}>
+          <Chip
+            label="자동 기록 끄기"
+            active={!paymentSettings.enabled}
+            onPress={() => paymentStore.setEnabled(false)}
+          />
+          <Chip
+            label="자동 기록 켜기"
+            active={paymentSettings.enabled}
+            onPress={() => paymentStore.setEnabled(true)}
+          />
+        </View>
+
+        <AppText size={14} tone="ink-2" style={styles.body}>
+          {nativeListenerAvailable
+            ? "고른 카드·페이 앱 알림만 기기 안에서 읽어 대기함에 모아요. 문자(SMS) 앱은 읽지 않고, 확인한 결제만 상자에 들어가요."
+            : Platform.OS === "ios"
+              ? "iOS는 시스템 정책상 백그라운드 알림 자동 읽기가 어려워요. 대신 '지출 적기'의 문자 붙여넣기·영수증 촬영을 바로 쓸 수 있고, 아래 대기함에서 체험해 볼 수 있어요."
+              : "실제 백그라운드 알림 자동 읽기는 Android APK 빌드에서 동작해요. Expo Go에서도 아래 대기함에서 승인·중복·취소 흐름을 체험할 수 있어요."}
+        </AppText>
+
+        {nativeListenerAvailable && paymentSettings.enabled && !notifPermissionGranted && (
+          <View style={[styles.notice, { backgroundColor: colors["surface-2"] }]}>
+            <AppText size={14} tone="ink-2" style={styles.body}>
+              안드로이드 설정에서 Planny의 알림 접근 권한을 켜야 카드·페이 결제 알림을 받을 수 있어요.
+            </AppText>
+            <WideButton
+              label="알림 접근 권한 설정 열기"
+              onPress={() => {
+                void paymentBridge.openSettings();
+              }}
+            />
+          </View>
+        )}
+
+        {nativeListenerAvailable && paymentSettings.enabled && notifPermissionGranted && (
+          <AppText weight="medium" size={14} tone="good">
+            알림 접근 권한이 켜져 있어요 · 선택한 앱 {paymentSettings.enabledAppIds.length}개 감시 중
+          </AppText>
+        )}
+
+        {paymentSettings.enabled && (
+          <View style={styles.appPickerBlock}>
+            <AppText weight="medium" size={14} tone="muted">
+              읽을 카드·페이 앱 (문자 앱 제외)
+            </AppText>
+            <View style={styles.chips}>
+              {PAYMENT_APP_ALLOWLIST.map((app) => (
+                <Chip
+                  key={app.id}
+                  label={app.label}
+                  active={paymentSettings.enabledAppIds.includes(app.id)}
+                  onPress={() => paymentStore.toggleApp(app.id)}
+                />
+              ))}
+            </View>
+          </View>
+        )}
+
+        <Row
+          title={pendingPayments.length > 0 ? `확인할 결제 대기함 (${pendingPayments.length}건)` : "확인할 결제 대기함"}
+          detail={
+            pendingPayments.length > 0
+              ? "감지된 결제를 확인하고 상자에 담거나 고칠 수 있어요"
+              : "감지된 카드·페이 결제가 여기에 모여요"
+          }
+          onPress={() => router.push("/payment-inbox")}
+        />
+      </Section>
+
       <Section title="기록">
         <Row
           title="예산과 하루 생활비 다시 정하기"
@@ -413,6 +502,7 @@ const styles = StyleSheet.create({
   title: { lineHeight: 36, marginBottom: -18 },
   fields: { gap: 16 },
   section: { gap: 14 },
+  appPickerBlock: { gap: 8 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   notice: { borderRadius: 10, padding: 16, gap: 12 },
   body: { lineHeight: 22 },

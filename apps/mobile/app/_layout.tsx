@@ -5,6 +5,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { PaymentInboxSyncBridge } from "@/hooks/usePaymentInbox";
 import { getMobilePlatform } from "@/platform/mobile-platform";
 import { AppThemeProvider, useAppTheme } from "@/theme/ThemeProvider";
 import { FONT_ASSETS, FONTS } from "@/theme/typography";
@@ -65,6 +66,13 @@ function RootNavigator() {
             headerBackTitle: "뒤로",
           }}
         />
+        <Stack.Screen
+          name="payment-inbox"
+          options={{
+            title: "",
+            headerBackTitle: "뒤로",
+          }}
+        />
       </Stack>
     </>
   );
@@ -88,6 +96,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AppThemeProvider>
         <AppDataStoreProvider platform={platform}>
+          <PaymentInboxSyncBridge />
           <RootNavigator />
         </AppDataStoreProvider>
       </AppThemeProvider>
