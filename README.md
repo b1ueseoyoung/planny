@@ -1,154 +1,232 @@
-# Planny
+<h1 align="center">📦 Planny</h1>
+<p align="center"><b>일정을 담으면 이번 달 지출을 먼저 보여주는 AI 미래 소비 캘린더</b><br><br>
+  돈을 쓴 뒤에 뒤늦게 적는 가계부가 아니라,<br>
+  <b>약속을 넣는 순간 이번 달 예산이 어떻게 바뀔지 먼저 보여 주는</b> 미래 소비 내비게이션입니다.</p>
 
-**AI 미래 소비 캘린더.** 캘린더에 일정을 넣으면 AI가 그 일정에 드는 돈을 예측하고, 이번 달 예산에 어떤 영향이 있는지와 어떻게 줄이면 되는지 알려주는 앱이에요. "가계부"가 아니라 **미래 소비 내비게이션**이 목표예요.
+<p align="center">
+  <a href="https://github.com/b1ueseoyoung/planny/actions/workflows/android-apk.yml"><img alt="Android APK 빌드" src="https://img.shields.io/badge/Android_APK-Actions에서_내려받기-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=17181B"></a>
+  <a href="https://github.com/b1ueseoyoung/planny/actions/workflows/ios-build.yml"><img alt="iOS IPA 빌드" src="https://img.shields.io/badge/iOS_IPA-무료_사이드로딩_빌드-000000?style=for-the-badge&logo=apple&logoColor=white&labelColor=17181B"></a>
+  <a href="https://app.notion.com/p/422830fac55f8096ac6ef9c311d0bc02"><img alt="기획서 보기" src="https://img.shields.io/badge/Notion-기획서_보기-FFB057?style=for-the-badge&logo=notion&logoColor=17181B&labelColor=17181B"></a><br>
+  <sub>웹(PWA) · Android APK · iOS IPA · 회원가입 없이 기기 내부 무료 사용 가능</sub>
+</p>
 
-- 기획서: [Notion - AI 기반 미래 소비 예측 캘린더](https://app.notion.com/p/422830fac55f8096ac6ef9c311d0bc02)
+<p align="center">
+  <img src="docs/images/app-box.jpg" width="880" alt="Planny 모바일 '이번 달 상자' 화면 4종. 남는 돈을 금액과 치킨 12마리로 보여 주는 화면, 예산 초과 경고 화면, 라이트 테마 화면"><br>
+  <sub><b>이번 달 상자</b> — 한 달 예산이 상자 크기가 되고, 쓴 돈과 앞으로 쓸 돈이 3D 물건으로 쌓입니다. 남는 돈은 금액과 치킨·커피 개수로 번갈아 알려 줘요.</sub>
+</p>
 
-> 프론트엔드는 브라우저 `localStorage`만으로도 모든 기능을 쓸 수 있고, `server/`(Spring Boot API)를 연결하면 httpOnly 쿠키 기반 로그인과 멀티 기기 동기화로 동작해요.
+## 무엇이 다른가
 
-## 실행
+| 📦 눈으로 보는 이번 달 상자 | 🤖 AI는 이해만, 계산은 코드가 | 🔒 비로그인 기기 완결 · 안전 크레딧 |
+| :-- | :-- | :-- |
+| 예산 안에 들어오면 점선 아래로 차곡차곡 쌓이고, 넘치면 점선 위로 튀어나옵니다. 첫 사용자도 3단계 온보딩의 하루 생활비 기준값으로 예측이 흔들리지 않아요. | AI는 "토요일 성수동 친구 모임" 같은 문장 이해·영수증 추출·자연어 설명만 맡고, 잔액·합계·정확도 계산은 공용 코어(`@planny/core`)가 웹·앱 1원까지 똑같이 계산해요. | 로그인하지 않으면 모든 기록과 규칙 예측이 기기 안(`localStorage` / `SQLite`)에서만 동작해 외부로 전송되지 않아요. 로그인 AI는 계정별 월 30크레딧과 실패 시 자동 환불을 지원해요. |
+
+## 핵심 기능과 사용법
+
+### 1. 문장으로 일정 넣기 → AI 비용 예측 & 상자 미리보기
+
+1. **일정 넣기**에서 `"이번 주 토요일 성수동 친구 모임"` 또는 `"다음 달 5일부터 부산 2박 3일 여행"`처럼 편하게 적어요.
+2. AI(또는 기기 규칙)가 날짜·인원·결제 주체(더치페이·회사 법카·무료 등)·과거 소비 편차를 반영해 예상 지출을 계산하고, **이 일정을 넣었을 때 월말 상자가 어떻게 바뀌는지** 미리 보여 줘요.
+3. 예상 항목을 원하는 대로 고쳐 저장하면 물건이 상자에 바로 반영돼요.
+
+<p align="center">
+  <img src="docs/images/app-add-event.jpg" width="820" alt="일정 넣기 화면. 문장을 입력하면 저녁 회사 회식 30,000원, 부산 2박 3일 여행 480,000원의 예상 비용과 이번 달 상자 잔액 변화를 미리 보여 주는 모습"><br>
+  <sub>일정을 추가하기 전에 "치킨 12마리 → 11마리"처럼 이번 달 예산에 미치는 영향을 먼저 확인할 수 있어요.</sub>
+</p>
+
+### 2. 달력 · 하루 지출 · 일정 상세 (예상 vs 실제)
+
+- **달력**에서 날짜별 쓴 돈과 앞으로 쓸 돈을 한눈에 보고, 통신비·구독료 같은 **앞으로 나갈 고정 지출**까지 함께 확인해요.
+- **일정 상세**에서는 예상 항목·절약 팁을 확인하고, 약속이 끝난 뒤 실제 지출을 연결하면 예상과 실제 차이를 비교해 다음 예측을 더 정확하게 보정해요. (웹에서는 더치페이 정산 계산기도 함께 제공해요.)
+
+<p align="center">
+  <img src="docs/images/app-calendar-event.jpg" width="880" alt="모바일 달력 화면, 날짜별 지출 및 앞으로 나갈 돈 목록, 다가오는 일정 상세와 완료된 일정의 예상 대비 실제 지출 비교"><br>
+  <sub>달력 월 요약 아래 <b>소비 분석 보기</b>로 바로 이동해 30일·3개월·전월 비교와 6개월 추이를 볼 수 있어요.</sub>
+</p>
+
+### 3. 지출 기록 4가지 방법 (직접 · 문자 · 영수증 · 자동 기록)
+
+지출 입력 창 하나로 상황에 맞게 가장 빠른 방법을 골라 적을 수 있어요.
+
+| 방법 | 동작 방식 | 특징 |
+| --- | --- | --- |
+| **직접 적기** | 금액·사용처·카테고리·날짜 입력 | 3D 오브젝트와 함께 즉시 상자에 반영 |
+| **결제 문자 붙여넣기** | 카드 승인 문자 여러 건을 한 번에 붙여넣기 | 기기 규칙 파서 우선 추출 · 취소/환불 자동 제외 · 같은 날 일정 자동 연결 |
+| **영수증 촬영** | 카메라 촬영 또는 앨범에서 영수증 사진 선택 | OpenAI Vision(`POST /api/parse-receipt`)으로 상호·금액·날짜 추출 · 서버 미보관 · 실패 시 크레딧 자동 환불 |
+| **Android 결제 알림 자동 기록** | 설정에서 선택한 카드·페이 앱 13종 알림 감지 | 문자(SMS)·메신저 앱 제외 · 카드+페이 중복(3분 창) 억제 · 승인 취소 시 대기 항목 자동 제거 · **`확인할 결제` 대기함**에서 확인 후 저장 |
+
+<p align="center">
+  <img src="docs/images/app-expense.jpg" width="820" alt="모바일 지출 적기 모달. 3D 오브젝트, 숫자 키패드, 카테고리 선택, 쓴 돈 고치기 화면"><br>
+  <sub>새 지출 창 상단에서 <b>직접 적기 · 문자 붙여넣기 · 영수증 촬영</b>을 한 번에 전환하고, 감지된 결제 알림은 상자 홈의 <b>확인할 결제 N건</b> 배지에서 확인해요.</sub>
+</p>
+
+### 4. AI 소비 질문 · 대화 속 일정 등록 · 소비 분석
+
+- **AI 질문 (`/chat`)**: `"이번 주에 약속 하나 더 잡아도 될까?"`, `"민지 언제 만났지?"`처럼 내 기록을 바탕으로 바로 답하고, `"토요일 성수동 친구 모임 일정 추가해 줘"`라고 말하면 **원클릭 일정 등록 카드**를 띄워 줘요.
+- **소비 분석 (`/insights`)**: 최근 30일 · 3개월 · 전월 비교, 6개월 지출 추이, 완료 일정 예측 정확도, 자주 간 곳을 기기에서 즉시 계산하고, 사용자가 **`AI 코칭 받기`**를 눌렀을 때만 크레딧을 사용해 맞춤 코칭을 받아요.
+
+<p align="center">
+  <img src="docs/images/web-ai-showcase.png" width="900" alt="Planny 웹 3화면 쇼케이스: 홈 캘린더와 월말 예상 잔액, AI 질문의 원클릭 일정 추가 카드, 소비 분석과 6개월 소비 추이 차트"><br>
+  <sub>웹(PWA)과 모바일 앱 모두 동일한 <code>@planny/core</code> 계산 엔진과 AI 엔드포인트를 공유합니다.</sub>
+</p>
+
+## 정량 지표 · AI 예측 평가
+
+> [!IMPORTANT]
+> 일정 문장 이해 평가는 실제 사용자 데이터가 아닌 합성 벤치마크 28문장(104개 필드 체크, [`evals/prediction/cases.ts`](evals/prediction/cases.ts))으로 고정 기준일·빈 이력 상태에서 문장 이해 단계만 비교한 결과입니다. 전체 기록은 [`OPENAI-BASELINE.md`](evals/prediction/OPENAI-BASELINE.md)와 [`BASELINE.md`](evals/prediction/BASELINE.md)에 있습니다.
+
+### 일정 문장 이해 평가 (28문장 · 104필드, 2026-12-23)
+
+| 공급자 | 모델 설정 | 문장 전체 통과 | 필드 통과 | 오류 / 미실행 | 평균 응답 시간 (p50 / p95) | 판정 |
+| --- | --- | :---: | :---: | :---: | --- | :---: |
+| `rules` (기기 내 규칙) | 네트워크 0회 | 25 / 28 (89.3%) | 101 / 104 (97.1%) | 0 / 0 | 1ms (0ms / 2ms) | 오프라인 기본 |
+| **`openai` (기본 AI)** | **`gpt-6-luna` (`reasoning_effort: none`)** | **28 / 28 (100.0%)** | **104 / 104 (100.0%)** | **0 / 0** | **1.61s** (1.56s / 2.35s) | ✅ |
+
+- 규칙 엔진이 놓친 3문장(본인 포함 인원 추론, 혼자 일정, 1차 법카 + 2차 개인 부담 복합 결제)까지 OpenAI 구조화 출력이 모두 통과했어요.
+- **공정 사용 한도 (Spring DB 원장)**: 로그인 계정당 **월 30 AI 크레딧**(질문·코칭·영수증·문자 보조 추출, 매월 1일 KST 초기화) + 일정 예상 **일 20회** · AI 실패나 영수증 인식 0건 시 크레딧 **자동 환불**.
+- **자동 테스트**: 웹·코어·보안 단위 테스트 **79+건**, 모바일 단위·물리·대비·알림 테스트 **43건**, 서버 **Spring Boot + Testcontainers(PostgreSQL)** 통합 테스트.
+
+## 아키텍처 & 데이터 흐름
+
+### AI 이해와 코드 계산 분리 파이프라인
+
+AI에게 덧셈·뺄셈을 맡기면 숫자가 틀릴 수 있기 때문에, **AI는 문장 이해·영수증 추출·자연어 설명만** 담당하고 **모든 예산·잔액·통계 계산은 `@planny/core` 코드**가 수행합니다.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/flow-dark.png">
+    <img src="docs/images/flow-light.png" width="100%" alt="Planny 데이터 처리 흐름: 사용자 입력(일정 문장·AI 질문·영수증 사진·결제 알림) → 입력 분기 → 로그인 시 ES256 인증 및 크레딧 가드 → AI 구조화 출력/Vision → @planny/core 결정론적 계산 → SQLite/localStorage 저장 및 Spring DB 동기화. 비로그인·오프라인·한도 소진 시 서버 전송 없이 기기 내 규칙 엔진으로 자동 전환">
+  </picture>
+</p>
+
+### 전체 시스템 아키텍처
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/arch-dark.png">
+    <img src="docs/images/arch-light.png" width="100%" alt="Planny 전체 시스템 아키텍처: 웹 PWA(Next.js 16)와 모바일 앱(Expo 58·RN 0.88)이 @planny/core를 공유하고, AI 요청은 Next.js BFF 게이트웨이(ES256 JWKS·크레딧·한도 가드)를 거쳐 OpenAI/Gemini/Claude로 최소 요약만 전달. 계정·일정·지출·크레딧 원장은 Spring Boot 4.2(Java 25)와 PostgreSQL 19(Flyway V1~V5)에 저장하며 GitHub Actions에서 Android APK와 iOS IPA를 자동 빌드">
+  </picture>
+</p>
+
+## 기술 스택
+
+![Next.js](https://img.shields.io/badge/Next.js-16.5-000000?logo=nextdotjs&logoColor=white) ![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black) ![Expo](https://img.shields.io/badge/Expo-SDK_58-000020?logo=expo&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white) ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F?logo=springboot&logoColor=white) ![Java](https://img.shields.io/badge/Java-25-ED8B00?logo=openjdk&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-19-4169E1?logo=postgresql&logoColor=white) ![OpenAI](https://img.shields.io/badge/OpenAI-gpt--6--luna-412991?logo=openai&logoColor=white)
+
+- **웹 · 공용 코어:** Next.js 16 (App Router · Turbopack), React 19, TypeScript, Tailwind CSS 4, Zod, `@planny/core` (웹↔앱 1원 단위 동일 계산), Wanted Sans
+- **모바일 앱 (`apps/mobile`):** Expo 58, Expo Router, React Native 0.88, `matter-js` (이번 달 상자 물리 엔진), `expo-sqlite`, `expo-secure-store`, `expo-image-picker`, Android `NotificationListenerService` 자체 Config Plugin
+- **AI 게이트웨이 (Next.js BFF):** OpenAI (`gpt-6-luna` Structured Outputs & Vision), Google Gemini, Anthropic Claude 전환 지원, ES256 JWKS 로컬 검증, IP/계정 크레딧 가드 및 실패 시 자동 환불
+- **백엔드 API (`server/`):** Java 25, Spring Boot 4.2, Spring Modulith, PostgreSQL 19, Flyway(V1~V5), ES256 JWT + Refresh Token 회전, HIBP 비밀번호 유출 확인(k-익명성), Testcontainers, OpenTelemetry
+- **CI/CD:** GitHub Actions (웹·모바일·서버 PR 자동 검증, Android Release APK 및 iOS 미서명 IPA 자동 빌드)
+
+## 모바일 앱 설치 (Android APK · iOS IPA)
+
+유료 스토어 등록 없이도 GitHub Actions에서 최신 설치 파일을 바로 빌드해 내려받을 수 있어요.
+
+1. **Android (APK 직접 설치)**
+   - 저장소 **Actions → [Android APK 빌드](https://github.com/b1ueseoyoung/planny/actions/workflows/android-apk.yml) → Run workflow** 실행
+   - 완료 후 하단 **Artifacts → `planny-android-apk`**를 내려받아 압축을 풀고 `planny-android.apk`를 휴대폰에 설치해요.
+2. **iOS (무료 Apple ID 사이드로딩 / Mac 시뮬레이터)**
+   - 저장소 **Actions → [iOS IPA 빌드](https://github.com/b1ueseoyoung/planny/actions/workflows/ios-build.yml) → Run workflow** 실행
+   - `device_unsigned_ipa`(기본값)로 내려받은 `planny-ios-unsigned.ipa`를 **Sideloadly** 또는 **AltStore**에서 본인 무료 Apple ID로 서명해 아이폰에 설치하거나, `simulator`로 Mac Xcode 시뮬레이터에서 바로 실행해요.
+
+> [!TIP]
+> 배포된 서버/웹 주소가 있다면 GitHub 저장소 `Settings → Secrets and variables → Actions → Variables`에 `EXPO_PUBLIC_API_URL`과 `EXPO_PUBLIC_AI_URL`을 넣어 두세요. 이후 빌드되는 APK·IPA에 로그인·동기화·AI 기능이 자동으로 연결됩니다.
+
+## 로컬에서 실행하기
+
+### 1. 웹 앱 (브라우저 `localStorage`만으로 바로 실행 가능)
 
 ```bash
 npm install
 npm run dev
+# → http://localhost:3000 (모바일 폭 440px 기준 UI)
 ```
 
-http://localhost:3000 을 열면 돼요. 휴대폰 화면 기준(최대 폭 440px)이라 브라우저 개발자 도구의 모바일 보기로 보면 편해요. 처음 열면 오늘 날짜 기준 샘플 데이터가 만들어지고, 로그인하지 않으면 데이터는 브라우저 `localStorage`에 저장돼요.
+### 2. 모바일 앱 (Expo Go)
 
-### AI 예측 · 서버 동기화 켜기 (선택)
+```bash
+cd apps/mobile
+npm install
+npx expo start
+```
+
+### 3. Spring Boot API 서버 (선택 · 로그인 및 멀티 기기 동기화)
+
+Docker Desktop만 켜 두면 JDK·PostgreSQL 19가 자동으로 준비돼요. 자세한 내용은 [`server/README.md`](server/README.md)를 참고해 주세요.
+
+```bash
+cd server
+./gradlew bootRun
+# → http://localhost:8080/swagger-ui.html
+```
+
+<details>
+<summary><b>환경 변수 · AI 키 · 크레딧 설정 (.env.local)</b></summary>
 
 ```bash
 cp .env.example .env.local
 ```
 
-- **AI 예측·어시스턴트·코칭**: `.env.local`에 `GEMINI_API_KEY` 또는 `ANTHROPIC_API_KEY`를 넣으면 `/api/predict`가 AI로 문장을 이해하고, `/api/chat`(소비·일정 질문)과 `/api/insights/summary`(소비 분석 코칭)가 계산된 지표를 자연스럽게 설명해요. 키가 없어도 모든 기능이 규칙 기반으로 똑같이 정확하게 동작하며, 연결 상태는 `/settings`에서 확인할 수 있어요(`GET /api/status`).
-- **AI 호출 한도**: 로그인 없이도 쓸 수 있어서 AI를 실제로 부르는 요청만 주소별 분당 20회, 전체 하루 1000회로 제한해요. 넘으면 오류 대신 규칙 기반 결과를 주고, `AI_RATE_LIMIT_PER_MINUTE`와 `AI_DAILY_LIMIT`로 바꿀 수 있어요. 한도는 서버 프로세스 메모리에서 세기 때문에 서버를 여러 대로 늘리면 공용 저장소가 필요해요. 로그인은 주소별 15분 30회, 가입은 주소별 1시간 10회로 막아요.
-- **서버 연동**: `.env.local`에 `PLANNY_SERVER_URL=http://localhost:8080`을 넣고 아래 Spring Boot 서버를 켜면 `/login`과 `/settings`에서 가입·로그인·자동 동기화를 쓸 수 있어요.
-- **로그아웃**: 계정 데이터(거래, 일정, 고정 지출, 목표, 예산)를 이 기기에서 지우고 처음 안내가 다시 나와요. 서버에 저장되지 않은 변경이 있으면 지우기 전에 한 번 물어요. 계정 탈퇴는 기기 데이터를 그대로 남겨요.
+- **AI 공급자 연결**: `.env.local`에 `OPENAI_API_KEY`(기본 모델 `gpt-6-luna`), `GEMINI_API_KEY`, 또는 `ANTHROPIC_API_KEY`를 넣으면 `/api/predict`, `/api/chat`, `/api/insights/summary`, `/api/parse-expense`, `/api/parse-receipt`가 AI로 동작해요. 키가 없어도 규칙 기반으로 동작합니다.
+- **서버 연동**: `PLANNY_SERVER_URL=http://localhost:8080`과 `PLANNY_BFF_SECRET`을 맞추면 httpOnly 쿠키 로그인·동기화와 Spring DB 계정별 AI 크레딧(월 30회 · 일정 예상 일 20회)이 연동돼요.
+- **개인정보 처리방침**: `/privacy`에서 수집 항목, 외부 AI 전송 범위(영수증 사진 미보관 포함), 계정 탈퇴 절차를 확인할 수 있어요.
 
-## 서버
+</details>
 
-`server/` 폴더에 API 서버(Spring Boot 4.2, Java 25, PostgreSQL 19)가 있어요. 가입과 로그인, 내 정보, 일정, 거래, 내 데이터 전체를 저장하고 Next.js BFF(`/api/auth/*`, `/api/app-data`, `/api/me`, `/api/events/*`, `/api/transactions/*`)와 httpOnly 쿠키로 연결돼요.
+<details>
+<summary><b>화면 목록 · 폴더 구조 · 테스트 및 평가 명령</b></summary>
+
+### 주요 화면
+
+| 플랫폼 | 화면 | 역할 |
+| --- | --- | --- |
+| 모바일 (하단 4탭) | `상자` · `달력` · `일정 넣기` · `설정` | 물리 기반 이번 달 상자, 3단계 온보딩, `왜 그런지 물어보기`(`/chat`), `소비 분석 보기`(`/insights`), `확인할 결제`(`/payment-inbox`), 통합 지출 입력(직접·문자·영수증) |
+| 웹 (PWA) | `/` · `/insights` · `/chat` · `/events/new` · `/events/[id]` · `/simulate` · `/search` · `/settings` · `/login` · `/privacy` | 캘린더·예산 전망, AI 질문 및 원클릭 일정 추가, 절약 시뮬레이션, 더치페이 정산, CSV·ICS·JSON 가져오기/내보내기 |
+
+### 폴더 구조
+
+```text
+planny/
+├─ src/                        Next.js 16 웹 앱 + BFF / AI API 게이트웨이
+│  ├─ app/                     라우트 및 API (/api/predict, /chat, /insights/summary, /parse-expense, /parse-receipt, BFF)
+│  ├─ components/              화면별 컴포넌트 및 공용 UI
+│  └─ lib/                     스토어, OpenAI/Gemini/Claude 연동, ES256 JWKS 검증, 크레딧·한도 가드
+├─ packages/core/src/          웹·모바일 공용 순수 계산 엔진 (@planny/core/*)
+│  ├─ types.ts                 공용 도메인 타입 (server/ DTO와 동기화)
+│  ├─ forecast.ts              월말 예상 잔액·고정 지출·하루 생활비 시작값(daily-baseline) 계산
+│  ├─ month-box.ts             이번 달 상자 물건 배치·치킨/커피 환산
+│  ├─ expense-paste.ts         카드 승인 문자 파서 및 같은 날 일정 매칭
+│  ├─ payment-inbox.ts         카드·페이 앱 13종 allowlist, 3분 중복 억제, 취소 자동 제거
+│  ├─ insights.ts              30일/3개월·전월 비교·6개월 추이·예측 정확도
+│  └─ assistant/ · predict/    규칙 기반 챗 엔진 및 일정 비용 추정 엔진
+├─ apps/mobile/                Expo 58 · React Native 0.88 모바일 앱
+│  ├─ app/                     Expo Router 화면 (4탭 + chat, insights, payment-inbox, events/[id], auth)
+│  ├─ plugins/                 Android NotificationListenerService 자체 Expo Config Plugin
+│  └─ src/                     matter-js 상자 UI, SQLite·SecureStore, API 클라이언트, 네이티브 브리지
+├─ server/                     Spring Boot 4.2 · Java 25 · PostgreSQL 19 API 서버
+├─ evals/prediction/           일정 문장 이해 28문장 평가 도구 및 기준선 기록
+└─ deploy/                     운영 Docker Compose + Caddy 배포 스택
+```
+
+### 테스트 및 평가 명령
 
 ```bash
-cd server
-./gradlew bootRun
+# 웹 · 공용 코어 · 보안 테스트 및 빌드
+npm test
+npx tsc --noEmit && npm run lint && npm run typecheck:core && npm run build
+
+# 모바일 타입 · 린트 · 단위 테스트 (43건)
+cd apps/mobile && npm run typecheck && npm run lint && npm test
+
+# 일정 예측 벤치마크 (규칙 vs OpenAI)
+npm run eval:prediction -- --provider rules
+npm run eval:prediction -- --provider openai --limit 28
 ```
 
-Docker Desktop만 켜 두면 JDK와 DB는 알아서 준비돼요. http://localhost:8080/swagger-ui.html 에서 API를 바로 불러 볼 수 있어요. 자세한 건 [server/README.md](server/README.md)에 있어요.
+</details>
 
-## 화면
+## 개발 문서 · 기여
 
-| 경로 | 화면 | 컴포넌트 |
-| --- | --- | --- |
-| `/` | 홈: 첫 방문 온보딩, 스마트 알림 배너, 주간/월 달력, 결제 문자 붙여넣기·지출 직접 기록, 예측 타일·카드, 다가오는 지출, 카테고리별 | `components/home/` |
-| `/insights` | 분석: 최근 30일·3개월·전월 비교, 6개월 소비 추이 차트, AI 맞춤 코칭, 카테고리별·요일별·장소별·예측 정확도 | `components/insights/` |
-| `/chat` | AI 질문: 함께한 사람("민지 언제 만났지?"), 예산·지출 조회, 채팅 내 원클릭 일정 추가("토요일 모임 추가해 줘") | `components/chat/` |
-| `/events/new` | 일정 추가: 문장 입력 → 예상 지출(기간·인원·정확도 편차 보정)·반복 일정(매주/격주/매달) → 예산 영향 → 저장 | `components/events/` |
-| `/events/[id]` | 일정 상세: 일정·예상 항목 수정, 예측 근거·절약 팁, 예상 vs 실제 비교, 실제 지출 연결·추가, 더치페이 정산 계산기 | `components/events/` |
-| `/simulate` | 조정: 카테고리·일정별 절약 시뮬레이션, 못 줄이는 카테고리 제외, 월별 절약 목표 저장 및 홈 반영 | `components/simulate/` |
-| `/search` | 검색: 일정(제목·장소·함께한 사람) 및 지출(사용처·카테고리) 통합 검색 | `components/search/` |
-| `/settings` | 설정: 계정·서버 동기화(보조 설정 포함), 비밀번호 바꾸기, 기본·달별 맞춤 예산, 고정 지출, 카드 CSV 가져오기·내보내기, 외부 캘린더(.ics), 테마, AI 상태, JSON 백업·복원, 빈 가계부 시작 | `components/settings/` |
-| `/login` | 인증: 회원가입·로그인, 기기 `localStorage` 데이터 서버 마이그레이션(로그인은 기본 꺼짐, 가입은 기본 켜짐) | `components/auth/` |
-
-## 폴더 구조
-
-```
-src/
-├─ app/                       라우트 (page.tsx는 얇게, 화면 내용은 components로)
-│  ├─ manifest.ts             PWA 웹 앱 매니페스트 (홈 화면 설치 지원)
-│  ├─ page.tsx                홈
-│  ├─ events/new/page.tsx     일정 추가 (반복 일정 포함)
-│  ├─ events/[id]/page.tsx    일정 상세 (더치페이 정산 포함)
-│  ├─ insights/page.tsx       소비 분석
-│  ├─ chat/page.tsx           AI 소비·일정 질문 및 원클릭 일정 등록
-│  ├─ simulate/page.tsx       조정 시뮬레이션
-│  ├─ search/page.tsx         통합 검색
-│  ├─ settings/page.tsx       설정
-│  ├─ login/page.tsx          로그인·회원가입
-│  └─ api/                    예측(/predict), 챗봇(/chat), 문자 파싱(/parse-expense), 코칭(/insights/summary), 상태(/status), BFF(/auth/*, /app-data, /me, /me/preferences, /events/*, /transactions/*)
-├─ components/
-│  ├─ layout/                 앱 틀, 하단 탭, 테마 동기화
-│  ├─ ui/                     공용 UI (Card, Button, PageHeader, StatusBadge, CategoryIcon)
-│  └─ home/ events/ insights/ chat/ simulate/ search/ settings/ auth/   화면별 컴포넌트
-└─ lib/                       웹에서만 쓰는 코드 (브라우저 저장소, 쿠키, AI 키)
-   ├─ store.tsx               앱 데이터 상태 + 기기 저장 + 온보딩 + 서버 동기화 (저장과 통신 방법은 platform으로 받음)
-   ├─ web/                    platform의 웹 구현 (localStorage, /api/* 호출, 확인창)
-   ├─ server-bff.ts           서버 전용 httpOnly 쿠키 JWT 관리 및 자동 갱신
-   ├─ insights-ai.ts          집계 지표 기반 AI 소비 코칭 (규칙 폴백)
-   ├─ theme.ts                화면 테마(시스템, 다크, 라이트) 저장과 적용
-   ├─ api.ts                  브라우저 → /api/predict 호출
-   ├─ assistant/              챗봇 진입점과 선택적 LLM 다듬기
-   ├─ predict/                예측 진입점, 문장 이해(Gemini·Claude 캐싱), AI 프롬프트와 응답 검증
-   └─ api/, bff/              요청 제한, 본문 크기 제한, 토큰 갱신
-
-packages/core/src/            웹과 모바일 앱이 같이 쓰는 순수 로직. `@planny/core/…`로 불러온다
-├─ types.ts                ★ 공용 타입 (모듈 사이 약속, server/ DTO와 동기화)
-├─ platform.ts             앱 데이터 스토어가 웹·앱에 맡기는 일의 약속 (저장소, 서버 통신, 확인창)
-├─ server-payload.ts       일정·거래를 서버 요청 본문으로 바꾸기
-├─ forecast.ts             월말 예상 잔액·고정 지출·달별 예산 계산 (돈 계산은 전부 여기)
-├─ alerts.ts               예산 경고·임박 일정·고정 지출·미기록 일정 스마트 알림 계산
-├─ suggestions.ts          예산 조정 제안 (제외 카테고리 반영)
-├─ insights.ts             소비 패턴 분석 (30일/3개월·전월 비교·6개월 추이·예측 정확도)
-├─ expense-paste.ts        한국 카드 승인 문자·영수증 붙여넣기 파서 (같은 날 일정 자동 연결)
-├─ ics.ts                  구글·애플 캘린더 .ics 가져오기·내보내기
-├─ recurrence.ts           반복 일정 전개 (매주·격주·매달)
-├─ split.ts                일정 더치페이(N빵) 정산 계산 및 공유 문구 생성
-├─ home-summary.ts         홈 요약 (이번 주, 연속 기록, 다가오는 지출, 카테고리별 전망)
-├─ csv-import.ts           한국어 카드/은행 내역 CSV 파서·자동 분류·중복 제외
-├─ csv-export.ts           엑셀 호환 UTF-8 BOM 지출 내역 CSV 내보내기
-├─ backup-json.ts          Zod 검증 기반 JSON 백업/복원
-├─ history.ts              AI에 넘길 과거 소비 요약 (일수·예측 편차 보정 포함)
-├─ mock-data.ts            샘플 데이터 (오늘 기준으로 생성)
-├─ categories.ts, date.ts, format.ts   이름표, 날짜, 금액 표시
-├─ assistant/              챗봇의 결정론적 계산 엔진 (원클릭 일정 등록 포함)
-└─ predict/                규칙 기반 문장 이해 + 기간/인원/편차 보정 금액 추정
-```
-
-## 데이터 흐름
-
-1. `/events/new`에서 일정을 문장으로 입력
-2. `lib/api.ts`가 과거 소비 요약(`history.ts`)과 함께 `POST /api/predict` 호출 (외부 AI에는 내부 ID·상세 제목을 뺀 최소 요약만 전송)
-3. `predict/index.ts`가 Gemini·Claude(프롬프트 캐싱) 또는 규칙 기반으로 문장을 이해하고, `estimate.ts`가 기간·인원 비례 조정과 예상 대비 실제 편차 보정을 적용해 `EventPrediction`을 만듦
-4. `forecast.ts`가 그 예측과 고정 지출·월별 예산·절약 목표를 반영해 월말 예상 잔액을 계산
-5. `/chat`과 `/insights`에서도 모든 금액·횟수·날짜는 코드(`assistant/engine.ts`, `insights.ts`)가 먼저 정확히 계산하고, AI 키가 있을 때만 계산된 요약 수치로 자연어 설명을 다듬음
-6. 저장하면 `store.tsx`가 `localStorage`에 기록하고, 로그인 상태면 BFF API를 통해 Spring Boot DB에도 동기화
-
-원칙: **AI는 "얼마쯤 들지" 추정과 자연어 설명만 하고, 잔액·초과 금액·지출 합계·평균 같은 계산은 코드(`forecast.ts`, `suggestions.ts`, `assistant/engine.ts`)가 해요.** AI에게 계산을 맡기면 숫자가 틀릴 수 있어서예요.
-
-## 테스트 및 검증
-
-```bash
-npm test              # 전체 단위·회귀 테스트
-npx tsc --noEmit      # TypeScript 타입 검사
-npm run lint          # ESLint
-npm run typecheck:core # 공용 로직이 브라우저·Node 전용 기능을 안 쓰는지 검사
-npm run build         # Next.js 프로덕션 빌드
-```
-
-## 역할 나누기 제안
-
-겹치는 파일이 적도록 "화면 + 그 화면이 쓰는 로직" 단위로 나눴어요.
-
-| | 파트 A: 캘린더·예산 | 파트 B: 일정·AI |
-| --- | --- | --- |
-| 화면 | `/` (`components/home/`), `/insights`, `/simulate` | `/events/new`, `/events/[id]` (`components/events/`), `/settings`, `/login` |
-| 로직 | `forecast.ts`, `suggestions.ts`, `insights.ts`, `home-summary.ts`, `mock-data.ts` | `predict/*`, `app/api/*`, `history.ts`, `api.ts`, `server-bff.ts` |
-
-- `packages/core/src/types.ts`는 양쪽이 다 쓰는 약속이에요. 필드를 바꿀 땐 서로 말하고 같이 맞춰 주세요.
-- `components/ui/`, `globals.css`(색상), `lib/theme.ts`(화면 테마)도 함께 쓰는 곳이에요.
-- 서버(`server/`)는 `C: 서버` 라벨로 따로 관리해요.
-
-## 개발 규칙
-
-- 브랜치, 커밋 메시지, PR, 라벨 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있어요.
-- 날짜는 `'YYYY-MM-DD'`, 월은 `'YYYY-MM'` 문자열로 다뤄요 (`packages/core/src/date.ts`).
-- 색은 hex 대신 토큰 클래스를 써요: `bg-surface`, `bg-surface-2`, `text-ink`, `text-ink-2`, `text-muted`, `bg-primary-fill`, `text-on-primary` 등 (`globals.css`). 다크가 기본이고, 설정에서 테마를 바꾸면 토큰 값만 바뀌어요 (`lib/theme.ts`).
-- 예산 상태(여유·빠듯·초과)는 색만으로 보여주지 않고 `StatusBadge`(아이콘 + 글자)를 써요.
-- Next.js 16은 예전 버전과 다른 점이 많아요. 헷갈리면 `node_modules/next/dist/docs/`를 먼저 확인해요 (`AGENTS.md` 참고).
-
-## 기술 스택
-
-Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · Zod · Gemini (`@google/genai`) · Claude (`@anthropic-ai/sdk`) · Tabler 아이콘 (`@tabler/icons-react`) · Wanted Sans 폰트
-
-서버: Java 25, Spring Boot 4.2, PostgreSQL 19, Spring Modulith, OpenTelemetry, Testcontainers
+- 브랜치, 커밋 메시지, PR, 라벨 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에 있습니다.
+- 서버 API 상세와 로컬 실행 방법은 [`server/README.md`](server/README.md)에 있습니다.
+- 예측 벤치마크 기준과 결과는 [`evals/prediction/README.md`](evals/prediction/README.md) · [`OPENAI-BASELINE.md`](evals/prediction/OPENAI-BASELINE.md)에 있습니다.
