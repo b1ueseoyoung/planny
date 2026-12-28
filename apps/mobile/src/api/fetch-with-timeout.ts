@@ -13,6 +13,7 @@ const LONG_REQUEST_PATHS = [
   "/api/v1/app-data",
   "/api/predict",
   "/api/parse-expense",
+  "/api/parse-receipt",
   "/api/chat",
   "/api/insights/summary",
 ];

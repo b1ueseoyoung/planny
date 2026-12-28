@@ -566,3 +566,101 @@ test("모바일 AI 소비 코칭 클라이언트는 비로그인 로컬·로그�
   assert.equal(offlineRes.source, "rules");
   assert.equal(offlineRes.summary, sampleReq.fallbackNarrative);
 });
+
+test("모바일 영수증 인식 클라이언트는 비로그인 시 사진을 전송하지 않고, 로그인 시 401 갱신 후 항목과 크레딧을 반환해요", async () => {
+  const { createMobileReceiptParser, normalizeReceiptMimeType } = await import("../src/api/parse-receipt.ts");
+  assert.equal(normalizeReceiptMimeType("image/png"), "image/png");
+  assert.equal(normalizeReceiptMimeType("image/webp"), "image/webp");
+  assert.equal(normalizeReceiptMimeType("image/heic"), "image/jpeg");
+
+  const sampleBase64 = "a".repeat(64);
+
+  // 1) 비로그인: 네트워크 호출 0회
+  let unauthCalls = 0;
+  const unauthParser = createMobileReceiptParser({
+    aiBaseUrl: "https://web.planny.test",
+    tokenStore: createMemoryTokenStore(),
+    fetchImpl: async () => {
+      unauthCalls += 1;
+      throw new Error("비로그인 상태에서는 영수증 사진을 서버로 보내면 안 돼요");
+    },
+  });
+  const unauthRes = await unauthParser(
+    { imageBase64: sampleBase64, mimeType: "image/jpeg", defaultDate: "2026-12-27", events: [] },
+    false,
+  );
+  assert.equal(unauthCalls, 0);
+  assert.deepEqual(unauthRes.items, []);
+  assert.match(unauthRes.notice ?? "", /로그인하면/);
+
+  // 2) 로그인: 401 1회 갱신 후 AI 항목 + 크레딧 수신
+  const backing = new Map([
+    [ACCESS_TOKEN_KEY, "rcp_expired"],
+    [REFRESH_TOKEN_KEY, "rcp_ref_1"],
+  ]);
+  const tokenStore = createMemoryTokenStore(backing);
+  let calls = 0;
+  const fetchImpl = async (url, init) => {
+    if (url.endsWith("/api/v1/auth/refresh")) {
+      return jsonRes({ accessToken: "rcp_fresh", refreshToken: "rcp_ref_2" });
+    }
+    if (url.endsWith("/api/parse-receipt")) {
+      calls += 1;
+      const auth = new Headers(init?.headers).get("Authorization");
+      if (auth === "Bearer rcp_expired") return jsonRes({ code: "INVALID_TOKEN" }, 401);
+      assert.equal(auth, "Bearer rcp_fresh");
+      return jsonRes({
+        items: [{ date: "2026-12-27", merchant: "블루보틀 성수", amount: 12_500, category: "cafe" }],
+        source: "ai",
+        notice: null,
+        credits: {
+          monthlyLimit: 30,
+          monthlyUsed: 5,
+          monthlyRemaining: 25,
+          resetDate: "2027-01-01",
+          dailyPredictLimit: 20,
+          dailyPredictUsed: 0,
+          dailyPredictRemaining: 20,
+        },
+      });
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+
+  const refresher = createSingleFlightRefresher({
+    baseUrl: "https://api.planny.test",
+    tokenStore,
+    fetchImpl,
+  });
+  const parser = createMobileReceiptParser({
+    aiBaseUrl: "https://web.planny.test",
+    tokenStore,
+    refresher,
+    fetchImpl,
+  });
+  const okRes = await parser(
+    { imageBase64: sampleBase64, mimeType: "image/jpeg", defaultDate: "2026-12-27", events: [] },
+    true,
+  );
+  assert.equal(calls, 2);
+  assert.equal(okRes.source, "ai");
+  assert.equal(okRes.items.length, 1);
+  assert.equal(okRes.items[0].merchant, "블루보틀 성수");
+  assert.equal(okRes.items[0].amount, 12_500);
+  assert.equal(okRes.credits?.monthlyRemaining, 25);
+
+  // 3) 네트워크 오류 시 빈 목록 + 안내 문구 반환
+  const offlineParser = createMobileReceiptParser({
+    aiBaseUrl: "https://web.planny.test",
+    tokenStore,
+    fetchImpl: async () => {
+      throw new Error("offline");
+    },
+  });
+  const offlineRes = await offlineParser(
+    { imageBase64: sampleBase64, mimeType: "image/jpeg", defaultDate: "2026-12-27", events: [] },
+    true,
+  );
+  assert.deepEqual(offlineRes.items, []);
+  assert.match(offlineRes.notice ?? "", /연결하지 못했어요/);
+});

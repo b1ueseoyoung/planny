@@ -22,6 +22,11 @@ import {
   type MobileParseExpenseRequest,
   type MobileParseExpenseResponse,
 } from "../api/parse-expense";
+import {
+  createMobileReceiptParser,
+  type MobileParseReceiptRequest,
+  type MobileParseReceiptResponse,
+} from "../api/parse-receipt";
 import { createMobilePredictor } from "../api/predict-event";
 import { createSingleFlightRefresher, type SingleFlightRefresher } from "../auth/token-refresher";
 import { getMobileStorage, mobileTokenStore } from "../storage/expo-stores";
@@ -53,6 +58,9 @@ let cachedPlatform: AppPlatform | null = null;
 let cachedPredictor: ((req: PredictRequest, authenticated: boolean) => Promise<PredictResponse>) | null = null;
 let cachedExpenseParser:
   | ((req: MobileParseExpenseRequest, authenticated: boolean) => Promise<MobileParseExpenseResponse>)
+  | null = null;
+let cachedReceiptParser:
+  | ((req: MobileParseReceiptRequest, authenticated: boolean) => Promise<MobileParseReceiptResponse>)
   | null = null;
 let cachedChatClient: ((req: ChatRequest, authenticated: boolean) => Promise<MobileChatResponse>) | null = null;
 let cachedInsightsCoach:
@@ -122,6 +130,21 @@ export function parseMobileExpenseText(
     });
   }
   return cachedExpenseParser(req, authenticated);
+}
+
+/** 영수증 사진을 AI로 분석해 지출 항목을 추출한다 (로그인 계정 전용) */
+export function parseMobileReceiptImage(
+  req: MobileParseReceiptRequest,
+  authenticated: boolean,
+): Promise<MobileParseReceiptResponse> {
+  if (!cachedReceiptParser) {
+    cachedReceiptParser = createMobileReceiptParser({
+      aiBaseUrl: getConfiguredAiUrl(),
+      tokenStore: mobileTokenStore,
+      refresher: getSharedRefresher(),
+    });
+  }
+  return cachedReceiptParser(req, authenticated);
 }
 
 /** 로그인 시 AI 질문(크레딧 연동), 비로그인·미설정 시 기기 내 규칙 분석으로 답한다 */

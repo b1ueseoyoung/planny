@@ -82,6 +82,8 @@ interface ChatCompletionPayload {
 interface BaseCallOptions {
   system: string;
   prompt: string;
+  /** data:image/jpeg;base64,... 형식의 멀티모달(Vision) 이미지 URL */
+  imageDataUrl?: string;
   maxCompletionTokens: number;
   temperature?: number;
   timeoutMs?: number;
@@ -131,12 +133,18 @@ async function requestChatCompletion(
 function buildBaseBody(options: BaseCallOptions): Record<string, unknown> {
   const model = options.model?.trim() || getOpenAiModel();
   const instructionRole = isReasoningModel(model) ? "developer" : "system";
+  const userContent = options.imageDataUrl
+    ? [
+        { type: "text", text: options.prompt },
+        { type: "image_url", image_url: { url: options.imageDataUrl, detail: "auto" } },
+      ]
+    : options.prompt;
   const body: Record<string, unknown> = {
     model,
     max_completion_tokens: options.maxCompletionTokens,
     messages: [
       { role: instructionRole, content: options.system },
-      { role: "user", content: options.prompt },
+      { role: "user", content: userContent },
     ],
   };
   const effort = defaultReasoningEffort(model);
