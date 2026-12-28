@@ -1,0 +1,127 @@
+# iOS 미서명 IPA(Sideloadly·AltStore로 무료 Apple ID 서명 설치용) 또는 Mac 시뮬레이터용 앱을
+# GitHub Actions macOS 러너(Xcode)에서 직접 빌드해 아티팩트로 내려받을 수 있게 한다.
+# - Apple Developer Program($99/년) 유료 계정 없이도 실제 네이티브 iOS 빌드를 검증·생성할 수 있다.
+# - 액션은 커밋 SHA로 고정하고, 버전은 Dependabot이 올린다.
+name: iOS IPA 빌드
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "빌드 종류 (device_unsigned_ipa: 아이폰 사이드로딩용 미서명 IPA, simulator: Mac Xcode 시뮬레이터용)"
+        required: false
+        type: choice
+        default: device_unsigned_ipa
+        options:
+          - device_unsigned_ipa
+          - simulator
+      api_url:
+        description: "EXPO_PUBLIC_API_URL (비워 두면 저장소 변수 또는 오프라인 단독 모드)"
+        required: false
+        type: string
+        default: ""
+      ai_url:
+        description: "EXPO_PUBLIC_AI_URL (비워 두면 저장소 변수 또는 오프라인 단독 모드)"
+        required: false
+        type: string
+        default: ""
+  pull_request:
+    paths:
+      - ".github/workflows/ios-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-ios:
+    name: iOS Release 빌드 (미서명 IPA · 시뮬레이터)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      CI: "1"
+      EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.EXPO_PUBLIC_API_URL }}
+      EXPO_PUBLIC_AI_URL: ${{ inputs.ai_url || vars.EXPO_PUBLIC_AI_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: 모바일 의존성 설치
+        working-directory: apps/mobile
+        run: npm ci
+
+      - name: Expo iOS 네이티브 프로젝트 생성 (prebuild · CocoaPods)
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Xcode Release 빌드 및 패키징
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          export NODE_BINARY="$(which node)"
+          WORKSPACE="$(ls -d ios/*.xcworkspace | head -n 1)"
+          SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+          mkdir -p dist
+
+          if [ "${{ inputs.target }}" = "simulator" ]; then
+            xcodebuild \
+              -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphonesimulator \
+              -destination "generic/platform=iOS Simulator" \
+              -derivedDataPath ios/build \
+              CODE_SIGNING_ALLOWED=NO \
+              build
+            APP_PATH="$(ls -d ios/build/Build/Products/Release-iphonesimulator/*.app | head -n 1)"
+            (cd "$(dirname "$APP_PATH")" && zip -qry "$GITHUB_WORKSPACE/apps/mobile/dist/planny-ios-simulator.app.zip" "$(basename "$APP_PATH")")
+            ls -lh dist/planny-ios-simulator.app.zip
+          else
+            xcodebuild \
+              -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination "generic/platform=iOS" \
+              -derivedDataPath ios/build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              DEVELOPMENT_TEAM="" \
+              build
+            APP_PATH="$(ls -d ios/build/Build/Products/Release-iphoneos/*.app | head -n 1)"
+            rm -rf dist/Payload
+            mkdir -p dist/Payload
+            cp -R "$APP_PATH" dist/Payload/
+            (cd dist && zip -qry planny-ios-unsigned.ipa Payload)
+            rm -rf dist/Payload
+            ls -lh dist/planny-ios-unsigned.ipa
+          fi
+
+      - name: iOS 미서명 IPA 아티팩트 업로드
+        if: inputs.target != 'simulator'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: planny-ios-unsigned-ipa
+          path: apps/mobile/dist/planny-ios-unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: iOS 시뮬레이터 앱 아티팩트 업로드
+        if: inputs.target == 'simulator'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: planny-ios-simulator-app
+          path: apps/mobile/dist/planny-ios-simulator.app.zip
+          retention-days: 30
+          if-no-files-found: error
