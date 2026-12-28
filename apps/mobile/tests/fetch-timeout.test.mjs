@@ -60,6 +60,7 @@ test("기록 전체와 AI 요청은 더 오래 기다리고, 토큰 갱신은 �
   assert.equal(requestTimeoutMs("https://api.planny.test/api/v1/app-data"), LONG_REQUEST_TIMEOUT_MS);
   assert.equal(requestTimeoutMs("https://planny.test/api/predict"), LONG_REQUEST_TIMEOUT_MS);
   assert.equal(requestTimeoutMs("https://planny.test/api/parse-expense"), LONG_REQUEST_TIMEOUT_MS);
+  assert.equal(requestTimeoutMs("https://planny.test/api/parse-receipt"), LONG_REQUEST_TIMEOUT_MS);
   assert.equal(requestTimeoutMs("https://planny.test/api/chat"), LONG_REQUEST_TIMEOUT_MS);
   assert.equal(requestTimeoutMs("https://planny.test/api/insights/summary"), LONG_REQUEST_TIMEOUT_MS);
   assert.equal(requestTimeoutMs("https://api.planny.test/api/v1/me"), REQUEST_TIMEOUT_MS);
