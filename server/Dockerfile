@@ -3,7 +3,7 @@
 # 실행: docker run -p 8080:8080 -e SPRING_DATASOURCE_URL=... -e PLANNY_JWT_KEYS=... planny-server
 
 # 1) 빌드 단계: 소스로 실행 jar를 만들고 계층별로 푼다 (테스트는 CI에서 따로 돌린다)
-FROM eclipse-temurin:25-jdk-noble@sha256:e1a6ad3d4280bd8c0e501c240b51c85534caf2322a2ae9156fc64ed263f3892f AS build
+FROM eclipse-temurin:25-jdk-noble@sha256:0538ad255ad3893e3598b0b46f0314ae258481d483428c28f0ec3743602ac210 AS build
 WORKDIR /workspace
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
 COPY gradle gradle
@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon --quiet bootJa
 RUN java -Djarmode=tools -jar build/libs/planny-server.jar extract --layers --destination extracted
 
 # 2) 실행 단계: JRE만 담고 root가 아닌 사용자로 실행한다
-FROM eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
+FROM eclipse-temurin:25-jre-noble@sha256:4d4dcd22a86e89648ddee73ca484ae307df38d26c33a7475fe0b0458d2da2c0e
 RUN useradd --system --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin planny
 WORKDIR /app
 # 자주 바뀌지 않는 의존성부터 복사해서, 코드만 바뀌면 마지막 계층만 새로 받는다
