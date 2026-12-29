@@ -3,7 +3,7 @@ import net.ltgt.gradle.errorprone.errorprone
 
 plugins {
     java
-    id("org.springframework.boot") version "4.2.0"
+    id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
     id("net.ltgt.errorprone") version "5.2.0"
 }
@@ -34,7 +34,7 @@ dependencies {
     // Argon2 비밀번호 해시
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("com.github.ben-manes.caffeine:caffeine")
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.1")
     // Javadoc을 실행 중에도 읽을 수 있게 남겨서 API 문서 설명으로 쓴다
     implementation("com.github.therapi:therapi-runtime-javadoc:0.16.0")
     annotationProcessor("com.github.therapi:therapi-runtime-javadoc-scribe:0.16.0")
@@ -60,7 +60,7 @@ dependencies {
     testImplementation("com.tngtech.archunit:archunit")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
-    errorprone("com.google.errorprone:error_prone_core:2.53.0")
+    errorprone("com.google.errorprone:error_prone_core:2.54.0")
     errorprone("com.uber.nullaway:nullaway:0.14.4")
 }
 
