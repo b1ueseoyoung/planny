@@ -15,7 +15,7 @@
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
     "@planny/core": "file:../../packages/core",
-    "@react-navigation/native": "^7.1.33",
+    "@react-navigation/native": "^7.5.5",
     "expo": "~58.1.5",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
