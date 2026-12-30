@@ -45,6 +45,7 @@ services:
       NODE_ENV: production
       PLANNY_SERVER_URL: http://server:8080
       PLANNY_AUTH_RATE_LIMIT_BFF_SECRET: ${PLANNY_AUTH_RATE_LIMIT_BFF_SECRET:?set PLANNY_AUTH_RATE_LIMIT_BFF_SECRET}
+      PLANNY_BFF_SECRET: ${PLANNY_AUTH_RATE_LIMIT_BFF_SECRET:?set PLANNY_AUTH_RATE_LIMIT_BFF_SECRET}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -67,6 +68,9 @@ services:
 
   server:
     image: ${PLANNY_SERVER_IMAGE:-ghcr.io/b1ueseoyoung/planny-server:latest}
+    build:
+      context: ../server
+      dockerfile: Dockerfile
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true

@@ -82,6 +82,42 @@ test("createAccountAiGuard는 선차감 시 Bearer·BFF 비밀키를 보내고, 
   }
 });
 
+test("PLANNY_BFF_SECRET이 비어 있어도 PLANNY_AUTH_RATE_LIMIT_BFF_SECRET이 있으면 X-Planny-Bff-Secret 헤더를 보낸다", async () => {
+  const prevBff = process.env.PLANNY_BFF_SECRET;
+  const prevRateLimit = process.env.PLANNY_AUTH_RATE_LIMIT_BFF_SECRET;
+  const prevAuthBff = process.env.PLANNY_AUTH_BFF_SECRET;
+  delete process.env.PLANNY_BFF_SECRET;
+  delete process.env.PLANNY_AUTH_BFF_SECRET;
+  process.env.PLANNY_AUTH_RATE_LIMIT_BFF_SECRET = "prod-rate-limit-secret";
+
+  let sentSecret: string | null = null;
+  try {
+    const guard = createAccountAiGuard({
+      request: new Request("https://planny.example/api/chat", { method: "POST" }),
+      auth: AUTHED,
+      feature: "chat",
+      ipAllow: () => true,
+      baseUrl: "http://spring.internal:8080",
+      fetchImpl: async (_url, init) => {
+        sentSecret = new Headers(init?.headers).get("x-planny-bff-secret");
+        return new Response(
+          JSON.stringify({ allowed: true, usageId: "usage-2", summary: BASE_SUMMARY }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      },
+    });
+    assert.equal(await guard.allowAi(), true);
+    assert.equal(sentSecret, "prod-rate-limit-secret");
+  } finally {
+    if (prevBff === undefined) delete process.env.PLANNY_BFF_SECRET;
+    else process.env.PLANNY_BFF_SECRET = prevBff;
+    if (prevRateLimit === undefined) delete process.env.PLANNY_AUTH_RATE_LIMIT_BFF_SECRET;
+    else process.env.PLANNY_AUTH_RATE_LIMIT_BFF_SECRET = prevRateLimit;
+    if (prevAuthBff === undefined) delete process.env.PLANNY_AUTH_BFF_SECRET;
+    else process.env.PLANNY_AUTH_BFF_SECRET = prevAuthBff;
+  }
+});
+
 test("월간 크레딧 또는 일일 일정 예상 한도가 소진되면 규칙 fallback 안내 문구를 돌려준다", async () => {
   const chatExhausted: AiCreditSummary = { ...BASE_SUMMARY, monthlyUsed: 30, monthlyRemaining: 0 };
   const chatGuard = createAccountAiGuard({

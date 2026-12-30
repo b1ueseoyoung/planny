@@ -26,7 +26,10 @@ interface ConsumeResponse {
 const CREDIT_TIMEOUT_MS = 4_000;
 
 function bffSecretHeader(): Record<string, string> {
-  const secret = process.env.PLANNY_BFF_SECRET?.trim();
+  const secret =
+    process.env.PLANNY_BFF_SECRET?.trim() ||
+    process.env.PLANNY_AUTH_RATE_LIMIT_BFF_SECRET?.trim() ||
+    process.env.PLANNY_AUTH_BFF_SECRET?.trim();
   return secret ? { "X-Planny-Bff-Secret": secret } : {};
 }
 
