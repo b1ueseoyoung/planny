@@ -68,6 +68,9 @@ services:
 
   server:
     image: ${PLANNY_SERVER_IMAGE:-ghcr.io/b1ueseoyoung/planny-server:latest}
+    build:
+      context: ../server
+      dockerfile: Dockerfile
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true

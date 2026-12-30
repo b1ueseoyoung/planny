@@ -117,3 +117,82 @@ Wi-Fi를 끈 휴대폰(또는 테더링한 컴퓨터)에서 아래 두 단계를
    - 미인증 `POST /api/predict` → `401` 차단 확인
    - HTTPS + `Strict-Transport-Security` 헤더 확인
 2. 모바일 앱에 `EXPO_PUBLIC_API_URL=https://api.planny.example.com`, `EXPO_PUBLIC_AI_URL=https://planny.example.com`을 설정해 로그인, 일정 AI 예측, 웹↔앱 예산 잔액 동기화를 확인합니다.
+
+---
+
+## 7. Oracle Cloud Always Free (ARM64 · 무료) 단계별 배포 가이드
+
+평생 무료 티어(Ampere A1, ARM64)로 Planny 전체 스택을 띄우는 순서입니다. `deploy/compose.prod.yaml`에 `server` 네이티브 빌드 설정이 포함되어 있어 ARM64에서도 추가 설정 없이 그대로 동작합니다.
+
+### Step 1. Oracle Cloud 가입 및 VM 인스턴스 생성
+1. Oracle Cloud 가입 시 홈 리전으로 **South Korea Central (Seoul)** 또는 **South Korea North (Chuncheon)**을 선택합니다. (가입 시 해외결제 카드 본인 확인용 소액 승인 후 취소됩니다.)
+2. **Compute → Instances → Create instance**에서 아래 사양을 선택합니다.
+   - **Image:** Ubuntu 24.04 (Canonical Ubuntu 24.04, ARM64)
+   - **Shape:** `VM.Standard.A1.Flex` (`Always Free-eligible` 표시 확인)
+     - 무료 한도 합계: **최대 4 OCPU / 24GB RAM** (추천: 2 OCPU / 12GB RAM 이상, 부트 볼륨 50GB)
+     - *"Out of host capacity"*가 뜨면 다른 가용 도메인(AD)을 고르거나 시간대를 바꿔 재시도하고, 그래도 막히면 2 OCPU / 12GB로 낮춰 시도해 보세요.
+   - **SSH Keys:** **Save private key**로 내려받은 `.key` 파일을 안전한 곳에 보관합니다.
+3. 생성 완료 후 **Public IP address**를 메모합니다.
+
+### Step 2. 방화벽 2곳에서 80 / 443 열기 (중요!)
+Oracle Ubuntu 서버는 **클라우드 콘솔(VCN)**과 **OS 내부(`iptables`)** 두 곳을 모두 열어야 Caddy가 HTTPS 인증서를 발급할 수 있습니다.
+
+1. **OCI 콘솔:** 인스턴스 상세 → **Subnet** 클릭 → **Default Security List** → **Add Ingress Rules**
+   - Source CIDR: `0.0.0.0/0`, IP Protocol: `TCP`, Destination Port Range: `80,443`
+   - Source CIDR: `0.0.0.0/0`, IP Protocol: `UDP`, Destination Port Range: `443`
+   - *(3000·8080·5432는 절대 열지 않습니다.)*
+2. **서버 SSH 접속 후 OS 방화벽 해제:**
+   ```bash
+   ssh -i /경로/ssh-key.key ubuntu@<서버공인IP>
+
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+   sudo iptables -I INPUT 6 -m state --state NEW -p udp --dport 443 -j ACCEPT
+   sudo apt-get update && sudo apt-get install -y iptables-persistent
+   sudo netfilter-persistent save
+   ```
+
+### Step 3. 도메인 2개 연결 (개인 도메인 또는 무료 DuckDNS)
+- **개인 도메인(가비아·Cloudflare·Porkbun 등):** `A` 레코드 2개를 `<서버공인IP>`로 지정
+  - `planny.내도메인` → 웹 + Next AI API
+  - `api.내도메인` → Spring API
+- **무료 DuckDNS (https://www.duckdns.org):** 서브도메인 2개(예: `planny-web.duckdns.org`, `planny-api.duckdns.org`)를 만들어 둘 다 `<서버공인IP>`로 지정합니다. (도메인에 하이픈 `-`만 쓰면 별도 비용 없이 Let's Encrypt HTTPS가 바로 발급됩니다.)
+
+### Step 4. Docker 설치 · 비밀값 자동 생성 · 서버 기동
+```bash
+# 1) Docker & Compose 플러그인 설치
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker "$USER"
+newgrp docker
+
+# 2) 저장소 받기
+sudo mkdir -p /srv/planny && sudo chown "$USER:$USER" /srv/planny
+git clone https://github.com/b1ueseoyoung/planny.git /srv/planny
+cd /srv/planny
+
+# 3) deploy/.env.prod 자동 생성 (DB 비밀번호·BFF 비밀키·ES256 JWT 키 자동 발급)
+./deploy/scripts/init-env.sh
+
+# 4) ARM64 네이티브 빌드 및 실행 (최초 1회는 Gradle/Next 빌드로 5~10분 소요)
+docker compose --env-file deploy/.env.prod -f deploy/compose.prod.yaml up -d --build
+
+# 5) 4개 컨테이너 모두 healthy 확인
+docker compose --env-file deploy/.env.prod -f deploy/compose.prod.yaml ps
+```
+
+> `init-env.sh`는 서버에 JDK나 Node가 없어도 `docker run --rm node:22-alpine`으로 `PLANNY_JWT_KEYS`(ES256 P-256)를 자동 생성하고, 파일 권한을 `600`으로 잠급니다. 생성된 비밀값은 화면에 출력하지 않습니다.
+
+### Step 5. 외부 접속 검증 & 모바일 앱(APK · IPA) 연결
+1. 스모크 점검 스크립트 실행:
+   ```bash
+   ./deploy/scripts/smoke-check.sh https://<웹도메인> https://<API도메인>
+   ```
+2. GitHub 저장소 **Settings → Secrets and variables → Actions → Variables**에 아래 두 변수를 추가합니다.
+   - `EXPO_PUBLIC_API_URL` = `https://<API도메인>`
+   - `EXPO_PUBLIC_AI_URL` = `https://<웹도메인>`
+3. GitHub **Actions** 탭에서 **Android APK 빌드** 또는 **iOS IPA 빌드**를 다시 실행해 설치하면, 휴대폰에서도 로그인·동기화·OpenAI 질문/코칭·영수증 인식이 모두 연결됩니다.
+4. *(권장)* 매일 자동 DB 백업 등록:
+   ```bash
+   (crontab -l 2>/dev/null; echo "0 19 * * * /srv/planny/deploy/scripts/backup-db.sh >> /var/log/planny-backup.log 2>&1") | crontab -
+   ```
+
